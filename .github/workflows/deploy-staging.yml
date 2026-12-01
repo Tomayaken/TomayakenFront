@@ -27,11 +27,9 @@ jobs:
 
       - run: npm ci
 
+      # 接続先は .env.staging（staging のバックエンド）
       - name: Build
-        run: npm run build
-        env:
-          # staging のバックエンド（TomayakenBackend の dev ブランチ）につなぐ
-          VITE_API_BASE_URL: https://tomayaken-backend-staging.fuyu28.workers.dev
+        run: npm run build:staging
 
       - name: Deploy
         run: npm run deploy:staging
