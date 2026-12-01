@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "openapi:sync": "node scripts/sync-openapi.mjs && npm run openapi:types",
+    "openapi:types": "npx -y openapi-typescript@7.13.0 openapi/openapi.json -o src/types/api.d.ts",
+    "deploy:staging": "wrangler deploy"
   },
   "dependencies": {
     "openapi-fetch": "^0.17.0",
@@ -26,6 +29,7 @@
     "globals": "^17.13.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.71.2",
-    "vite": "^8.3.4"
+    "vite": "^8.3.4",
+    "wrangler": "^4.169.1"
   }
 }

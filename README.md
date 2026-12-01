@@ -1,4 +1,38 @@
-# React + TypeScript + Vite
+# TomayakenFront
+
+避難所DX の運営者向け管理画面。
+
+## staging 環境
+
+`main` ブランチの最新が、Cloudflare Workers の staging 環境で動いている。
+
+- URL: <https://tomayaken-front-staging.fuyu28.workers.dev>
+- つなぐ API: バックエンドの staging（<https://tomayaken-backend-staging.fuyu28.workers.dev>、TomayakenBackend の `dev` ブランチの最新）
+- 管理者トークンは staging 用の値を使う。必要な人はメンテナーに聞く。
+
+`main` に push される（PR がマージされる）と、GitHub Actions（`.github/workflows/deploy-staging.yml`）がビルドしてデプロイする。Markdown だけの変更ではデプロイしない。
+
+## CI
+
+PR ごとに、GitHub Actions（`.github/workflows/ci.yml`）で lint とビルド（型チェックを含む）を流す。
+
+## API の型を最新にする
+
+`src/types/api.d.ts` は、バックエンドの OpenAPI（`openapi/openapi.json`）から生成している。バックエンドの API が変わったら、次で取り直す。
+
+```sh
+npm run openapi:sync
+```
+
+- 既定では、バックエンドの staging から仕様を取る。ローカルのバックエンドから取るときは `OPENAPI_URL=http://localhost:3000/api/v1/openapi.json npm run openapi:sync` とする。
+- `openapi/openapi.json` を手で直したときは、`npm run openapi:types` で型だけを作り直せる。
+- 生成した2つのファイルはコミットする。
+
+---
+
+以下は Vite のテンプレートの説明。
+
+## React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
