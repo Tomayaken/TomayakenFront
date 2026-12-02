@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+
+import { useEffect, useRef, useState } from "react";
 import { getShelters } from "../services/shelterApi";
 import {
   getShelterSupplies,
@@ -31,6 +32,8 @@ const API_ENABLED = Boolean(
   import.meta.env.VITE_API_BASE_URL?.trim()
 );
 
+const REFRESH_INTERVAL = 10000;
+
 const initialShelters: ShelterOption[] = [
   { id: "mock-a", name: "避難所A" },
   { id: "mock-b", name: "避難所B" },
@@ -53,10 +56,14 @@ const initialSupplies: Record<string, Supply[]> = {
 
 function formatUnit(unit: string, supplyName: string): string {
   switch (unit) {
-    case "bottle": return "本";
-    case "meal": return "食";
-    case "piece": return supplyName.includes("毛布") ? "枚" : "個";
-    default: return unit;
+    case "bottle":
+      return "本";
+    case "meal":
+      return "食";
+    case "piece":
+      return supplyName.includes("毛布") ? "枚" : "個";
+    default:
+      return unit;
   }
 }
 
@@ -66,6 +73,21 @@ function formatDate(value: string) {
   return Number.isNaN(date.getTime())
     ? value
     : date.toLocaleString("ja-JP");
+}
+
+function convertTransactions(
+  items: SupplyTransaction[],
+  shelterId: string
+): Transaction[] {
+  return items.map((item) => ({
+    id: item.id,
+    shelterId,
+    supplyName: item.supply.name,
+    type: item.type,
+    quantity: item.quantity,
+    unit: item.supply.unit,
+    date: formatDate(item.createdAt),
+  }));
 }
 
 function SupplyManagement() {
@@ -95,7 +117,22 @@ function SupplyManagement() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
+  const [lastUpdatedByShelter, setLastUpdatedByShelter] =
+    useState<Record<string, Date>>({});
+
+  const [refreshError, setRefreshError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+
+  const submittingRef = useRef(false);
+
+  // 入出庫を始めるたびに進める番号
+  // 自動更新は開始時の番号と比べ、入出庫が割り込んでいたら結果を捨てる
+  const generationRef = useRef(0);
+
+  const lastUpdated = lastUpdatedByShelter[selectedShelterId];
+
   const supplies = suppliesByShelter[selectedShelterId] ?? [];
+
   const transactions =
     transactionsByShelter[selectedShelterId] ?? [];
 
@@ -105,6 +142,7 @@ function SupplyManagement() {
     ? selectedSupplyId
     : (supplies[0]?.id ?? "");
 
+  // 避難所一覧の取得
   useEffect(() => {
     if (!API_ENABLED) return;
 
@@ -146,94 +184,136 @@ function SupplyManagement() {
     };
   }, []);
 
+  // 在庫・入出庫履歴の取得と自動更新
   useEffect(() => {
     if (!API_ENABLED || !selectedShelterId) return;
 
     let active = true;
+    let fetching = false;
 
-    async function loadSuppliesAndHistory() {
-      setLoading(true);
-      setError("");
+    async function loadSuppliesAndHistory(initial = false) {
+      if (!active || fetching || submittingRef.current) {
+        return;
+      }
 
-      // 別の避難所の情報を表示しないようにする
-      setSuppliesByShelter((previous) => ({
-        ...previous,
-        [selectedShelterId]: [],
-      }));
+      fetching = true;
+      setRefreshing(true);
 
-      setTransactionsByShelter((previous) => ({
-        ...previous,
-        [selectedShelterId]: [],
-      }));
+      const generation = generationRef.current;
+
+      if (initial) {
+        setLoading(true);
+        setRefreshError("");
+      }
 
       try {
-        const [supplyData, historyData] = await Promise.all([
-          getShelterSupplies(selectedShelterId),
-          getSupplyTransactions(selectedShelterId),
-        ]);
+        // 両方の通信が終了するまで待機する
+        const [supplyResult, historyResult] =
+          await Promise.allSettled([
+            getShelterSupplies(selectedShelterId),
+            getSupplyTransactions(selectedShelterId),
+          ]);
 
-        if (!active) return;
+        // 通信中に入出庫が始まった場合、この結果は古い可能性があるため捨てる
+        // 最新の情報は入出庫の後の再取得で反映される
+        if (!active || generation !== generationRef.current) return;
+
+        if (supplyResult.status === "rejected") {
+          throw supplyResult.reason;
+        }
+
+        if (historyResult.status === "rejected") {
+          throw historyResult.reason;
+        }
 
         setSuppliesByShelter((previous) => ({
           ...previous,
-          [selectedShelterId]: supplyData,
+          [selectedShelterId]: supplyResult.value,
         }));
-
-        const history: Transaction[] = historyData.map(
-          (item: SupplyTransaction) => ({
-            id: item.id,
-            shelterId: selectedShelterId,
-            supplyName: item.supply.name,
-            type: item.type,
-            quantity: item.quantity,
-            unit: item.supply.unit,
-            date: formatDate(item.createdAt),
-          })
-        );
 
         setTransactionsByShelter((previous) => ({
           ...previous,
-          [selectedShelterId]: history,
+          [selectedShelterId]: convertTransactions(
+            historyResult.value,
+            selectedShelterId
+          ),
         }));
+
+        setLastUpdatedByShelter((previous) => ({
+          ...previous,
+          [selectedShelterId]: new Date(),
+        }));
+
+        setRefreshError("");
       } catch (err) {
         if (!active) return;
 
-        setError(
+        setRefreshError(
           err instanceof Error
             ? err.message
             : "物資情報の取得に失敗しました。"
         );
       } finally {
-        if (active) setLoading(false);
+        fetching = false;
+
+        if (active) {
+          setRefreshing(false);
+          setLoading(false);
+        }
       }
     }
 
-    void loadSuppliesAndHistory();
+    void loadSuppliesAndHistory(true);
+
+    const timer = window.setInterval(() => {
+      void loadSuppliesAndHistory();
+    }, REFRESH_INTERVAL);
 
     return () => {
       active = false;
+      window.clearInterval(timer);
     };
   }, [selectedShelterId]);
 
+  // 対象避難所の変更
   const handleShelterChange = (shelterId: string) => {
-    if (submitting) return;
+    if (submittingRef.current || submitting) return;
+
+    if (shelterId === selectedShelterId) return;
+
+    if (API_ENABLED) {
+      setLoading(true);
+    }
 
     setSelectedShelterId(shelterId);
     setSelectedSupplyId("");
     setMessage("");
     setError("");
+    setRefreshError("");
   };
 
+  // 入庫・配布処理
   const handleOperation = async () => {
-    if (submitting || loading) return;
+    if (submittingRef.current || submitting || loading) {
+      return;
+    }
 
     setError("");
     setMessage("");
 
     const amount = Number(quantity);
 
-    if (!quantity.trim() || !Number.isSafeInteger(amount) || amount <= 0) {
+    if (
+      !quantity.trim() ||
+      !Number.isSafeInteger(amount) ||
+      amount <= 0
+    ) {
       setError("1以上の整数を入力してください。");
+      return;
+    }
+
+    if (API_ENABLED && amount > 1000000) {
+      setError("数量は100万以下で入力してください。");
       return;
     }
 
@@ -259,52 +339,100 @@ function SupplyManagement() {
       return;
     }
 
+    submittingRef.current = true;
+    generationRef.current += 1;
     setSubmitting(true);
+
+    const successMessage =
+      `${target.name}を${amount}${formatUnit(
+        target.unit,
+        target.name
+      )}${operation === "IN" ? "入庫" : "配布"}しました。`;
 
     try {
       if (API_ENABLED) {
-        if (operation === "IN") {
-          await addSupply(
-            selectedShelterId,
-            target.id,
-            amount,
-            operatorName.trim() || undefined,
-            note.trim() || undefined
-          );
-        } else {
-          await distributeSupply(
-            selectedShelterId,
-            target.id,
-            amount,
-            operatorName.trim() || undefined,
-            note.trim() || undefined
-          );
-        }
+        const updatedSupply =
+          operation === "IN"
+            ? await addSupply(
+                selectedShelterId,
+                target.id,
+                amount,
+                operatorName.trim() || undefined,
+                note.trim() || undefined
+              )
+            : await distributeSupply(
+                selectedShelterId,
+                target.id,
+                amount,
+                operatorName.trim() || undefined,
+                note.trim() || undefined
+              );
 
-        const [updatedSupplies, updatedHistory] =
-          await Promise.all([
-            getShelterSupplies(selectedShelterId),
-            getSupplyTransactions(selectedShelterId),
-          ]);
-
+        // 入出庫成功時点で在庫を反映
         setSuppliesByShelter((previous) => ({
           ...previous,
-          [selectedShelterId]: updatedSupplies,
+          [selectedShelterId]: (
+            previous[selectedShelterId] ?? []
+          ).map((item) =>
+            item.id === target.id ? updatedSupply : item
+          ),
         }));
 
-        setTransactionsByShelter((previous) => ({
-          ...previous,
-          [selectedShelterId]: updatedHistory.map((item) => ({
-            id: item.id,
-            shelterId: selectedShelterId,
-            supplyName: item.supply.name,
-            type: item.type,
-            quantity: item.quantity,
-            unit: item.supply.unit,
-            date: formatDate(item.createdAt),
-          })),
-        }));
+        // 入出庫自体は成功しているため入力を初期化
+        setQuantity("");
+        setNote("");
+        setMessage(successMessage);
+
+        // 最新の在庫と履歴を再取得
+        // 入出庫成功後の再取得エラーは別に扱う
+        try {
+          const [supplyResult, historyResult] =
+            await Promise.allSettled([
+              getShelterSupplies(selectedShelterId),
+              getSupplyTransactions(selectedShelterId),
+            ]);
+
+          if (supplyResult.status === "fulfilled") {
+            setSuppliesByShelter((previous) => ({
+              ...previous,
+              [selectedShelterId]: supplyResult.value,
+            }));
+          }
+
+          if (historyResult.status === "fulfilled") {
+            setTransactionsByShelter((previous) => ({
+              ...previous,
+              [selectedShelterId]: convertTransactions(
+                historyResult.value,
+                selectedShelterId
+              ),
+            }));
+          }
+
+          if (
+            supplyResult.status === "rejected" ||
+            historyResult.status === "rejected"
+          ) {
+            throw new Error(
+              "入出庫は完了しましたが、最新情報の再取得に失敗しました。"
+            );
+          }
+
+          setLastUpdatedByShelter((previous) => ({
+            ...previous,
+            [selectedShelterId]: new Date(),
+          }));
+
+          setRefreshError("");
+        } catch (err) {
+          setRefreshError(
+            err instanceof Error
+              ? err.message
+              : "最新情報の再取得に失敗しました。"
+          );
+        }
       } else {
+        // モックデータでの入庫・配布
         const updatedSupplies = supplies.map((item) =>
           item.id === target.id
             ? {
@@ -339,15 +467,11 @@ function SupplyManagement() {
             ...(previous[selectedShelterId] ?? []),
           ],
         }));
-      }
 
-      setQuantity("");
-      setNote("");
-      setMessage(
-        `${target.name}を${amount}${formatUnit(target.unit, target.name)}${
-          operation === "IN" ? "入庫" : "配布"
-        }しました。`
-      );
+        setQuantity("");
+        setNote("");
+        setMessage(successMessage);
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -355,6 +479,7 @@ function SupplyManagement() {
           : "処理に失敗しました。"
       );
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -362,6 +487,7 @@ function SupplyManagement() {
   return (
     <div className="supply-management-page">
       <h1>物資管理</h1>
+
       <p className="supply-description">
         避難所ごとの物資在庫・入庫・配布履歴を管理します。
       </p>
@@ -374,10 +500,15 @@ function SupplyManagement() {
 
       <div className="supply-field">
         <label htmlFor="shelter-select">対象避難所</label>
+
         <select
           id="shelter-select"
           value={selectedShelterId}
-          disabled={loading || submitting || shelters.length === 0}
+          disabled={
+            loading ||
+            submitting ||
+            shelters.length === 0
+          }
           onChange={(event) =>
             handleShelterChange(event.target.value)
           }
@@ -394,7 +525,44 @@ function SupplyManagement() {
         </select>
       </div>
 
-      {loading && <p role="status">データを読み込み中...</p>}
+      {/* 自動更新情報 */}
+      {API_ENABLED && selectedShelterId && (
+        <div className="supply-refresh-info">
+          <span className="supply-auto-refresh">
+            <span
+              className={`supply-refresh-dot ${
+                refreshError ? "refresh-error" : ""
+              }`}
+            />
+            自動更新（10秒間隔）
+          </span>
+
+          <span className="supply-last-updated">
+            最終更新：
+            {lastUpdated
+              ? lastUpdated.toLocaleTimeString("ja-JP")
+              : "未取得"}
+          </span>
+
+          {refreshing && !loading && (
+            <span className="supply-refreshing">
+              更新中...
+            </span>
+          )}
+        </div>
+      )}
+
+      {loading && (
+        <p role="status">データを読み込み中...</p>
+      )}
+
+      {refreshError && (
+        <p className="supply-refresh-error" role="alert">
+          {refreshError}
+          {lastUpdated &&
+            " 表示中の情報は最新ではない可能性があります。"}
+        </p>
+      )}
 
       {error && (
         <p role="alert" style={{ color: "#dc2626" }}>
@@ -408,6 +576,7 @@ function SupplyManagement() {
         </p>
       )}
 
+      {/* 在庫一覧 */}
       <section className="supply-section">
         <h2>在庫一覧</h2>
 
@@ -420,12 +589,15 @@ function SupplyManagement() {
                 <th>単位</th>
               </tr>
             </thead>
+
             <tbody>
               {supplies.map((item) => (
                 <tr key={item.id}>
                   <td>{item.name}</td>
                   <td>{item.quantity}</td>
-                  <td>{formatUnit(item.unit, item.name)}</td>
+                  <td>
+                    {formatUnit(item.unit, item.name)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -434,25 +606,29 @@ function SupplyManagement() {
 
         {supplies.length === 0 && !loading && (
           <p className="supply-empty">
-            {error
+            {error || refreshError
               ? "在庫情報を取得できませんでした。"
               : "物資データがありません。"}
           </p>
         )}
       </section>
 
+      {/* 入庫・配布処理 */}
       <section className="supply-section">
         <h2>入庫・配布処理</h2>
 
         <div className="supply-form">
           <div className="supply-field">
             <label htmlFor="operation-select">操作</label>
+
             <select
               id="operation-select"
               value={operation}
               disabled={submitting || loading}
               onChange={(event) =>
-                setOperation(event.target.value as "IN" | "OUT")
+                setOperation(
+                  event.target.value as "IN" | "OUT"
+                )
               }
             >
               <option value="IN">入庫</option>
@@ -462,10 +638,15 @@ function SupplyManagement() {
 
           <div className="supply-field">
             <label htmlFor="supply-select">物資</label>
+
             <select
               id="supply-select"
               value={currentSupplyId}
-              disabled={submitting || loading || supplies.length === 0}
+              disabled={
+                submitting ||
+                loading ||
+                supplies.length === 0
+              }
               onChange={(event) =>
                 setSelectedSupplyId(event.target.value)
               }
@@ -476,7 +657,8 @@ function SupplyManagement() {
 
               {supplies.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {item.name}（{formatUnit(item.unit, item.name)}）
+                  {item.name}（
+                  {formatUnit(item.unit, item.name)}）
                 </option>
               ))}
             </select>
@@ -484,10 +666,12 @@ function SupplyManagement() {
 
           <div className="supply-field">
             <label htmlFor="quantity-input">数量</label>
+
             <input
               id="quantity-input"
               type="number"
               min="1"
+              max={API_ENABLED ? 1000000 : undefined}
               step="1"
               value={quantity}
               disabled={submitting || loading}
@@ -499,7 +683,10 @@ function SupplyManagement() {
           </div>
 
           <div className="supply-field">
-            <label htmlFor="operator-name-input">担当者名（任意）</label>
+            <label htmlFor="operator-name-input">
+              担当者名（任意）
+            </label>
+
             <input
               id="operator-name-input"
               type="text"
@@ -513,7 +700,10 @@ function SupplyManagement() {
           </div>
 
           <div className="supply-field">
-            <label htmlFor="supply-note-input">備考（任意）</label>
+            <label htmlFor="supply-note-input">
+              備考（任意）
+            </label>
+
             <input
               id="supply-note-input"
               type="text"
@@ -546,13 +736,14 @@ function SupplyManagement() {
         </div>
       </section>
 
+      {/* 入出庫履歴 */}
       <section className="supply-section">
         <h2>入出庫履歴</h2>
 
         {transactions.length === 0 ? (
           !loading && (
             <p className="supply-empty">
-              {error
+              {error || refreshError
                 ? "履歴情報を取得できませんでした。"
                 : "まだ入出庫履歴がありません。"}
             </p>
@@ -568,16 +759,23 @@ function SupplyManagement() {
                   <th>数量</th>
                 </tr>
               </thead>
+
               <tbody>
                 {transactions.map((item) => (
                   <tr key={item.id}>
                     <td>{item.date}</td>
                     <td>{item.supplyName}</td>
+
                     <td>
                       {item.type === "IN" ? "入庫" : "配布"}
                     </td>
+
                     <td>
-                      {item.quantity}{formatUnit(item.unit, item.supplyName)}
+                      {item.quantity}
+                      {formatUnit(
+                        item.unit,
+                        item.supplyName
+                      )}
                     </td>
                   </tr>
                 ))}

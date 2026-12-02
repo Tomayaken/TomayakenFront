@@ -239,3 +239,68 @@
   color: #b91c1c;
   margin-top: 12px;
 }
+
+/* 自動更新表示 */
+.dashboard-auto-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #15803d;
+}
+
+.dashboard-refresh-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #22c55e;
+}
+
+.dashboard-refresh-dot.refresh-error {
+  background-color: #dc2626;
+}
+
+/* 定員超過警告 */
+.dashboard-capacity-alert {
+  background-color: #fef2f2;
+  border: 1px solid #fca5a5;
+  border-left: 5px solid #dc2626;
+  border-radius: 8px;
+  padding: 16px 20px;
+  margin-bottom: 24px;
+  color: #991b1b;
+}
+
+.dashboard-capacity-alert strong {
+  font-size: 15px;
+}
+
+.dashboard-capacity-alert ul {
+  margin: 10px 0 0;
+  padding-left: 24px;
+}
+
+.dashboard-capacity-alert li {
+  margin: 4px 0;
+  font-size: 14px;
+}
+
+/* 定員超過の避難所 */
+.dashboard-table tbody tr.dashboard-over-capacity-row {
+  background-color: #fff1f2;
+}
+
+.dashboard-table tbody tr.dashboard-over-capacity-row:hover {
+  background-color: #ffe4e6;
+}
+
+.dashboard-status-over-capacity {
+  background-color: #b91c1c;
+  color: #ffffff;
+}
+
+.dashboard .dashboard-error {
+  color: #b91c1c;
+}
