@@ -64,7 +64,7 @@ export default function Dashboard() {
     }
   }, []);
 
-  // 手動更新・定期更新
+  // 手動更新
   const handleRefresh = useCallback(() => {
     if (fetchingRef.current) return;
 
@@ -80,8 +80,11 @@ export default function Dashboard() {
       void fetchData();
     }, 0);
 
+    // 定期更新ではボタンの表示を変えないよう、loading を立てずに取得する
     const timer = DASHBOARD_API_ENABLED
-      ? window.setInterval(handleRefresh, REFRESH_INTERVAL)
+      ? window.setInterval(() => {
+          void fetchData();
+        }, REFRESH_INTERVAL)
       : undefined;
 
     return () => {
@@ -92,7 +95,7 @@ export default function Dashboard() {
         window.clearInterval(timer);
       }
     };
-  }, [fetchData, handleRefresh]);
+  }, [fetchData]);
 
   const overCapacityShelters =
     data?.shelters.filter((shelter) => shelter.isOverCapacity) ?? [];

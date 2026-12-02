@@ -123,8 +123,11 @@ function SupplyManagement() {
   const [refreshError, setRefreshError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
 
-  const fetchingRef = useRef(false);
   const submittingRef = useRef(false);
+
+  // 入出庫を始めるたびに進める番号
+  // 自動更新は開始時の番号と比べ、入出庫が割り込んでいたら結果を捨てる
+  const generationRef = useRef(0);
 
   const lastUpdated = lastUpdatedByShelter[selectedShelterId];
 
@@ -194,8 +197,9 @@ function SupplyManagement() {
       }
 
       fetching = true;
-      fetchingRef.current = true;
       setRefreshing(true);
+
+      const generation = generationRef.current;
 
       if (initial) {
         setLoading(true);
@@ -210,7 +214,9 @@ function SupplyManagement() {
             getSupplyTransactions(selectedShelterId),
           ]);
 
-        if (!active) return;
+        // 通信中に入出庫が始まった場合、この結果は古い可能性があるため捨てる
+        // 最新の情報は入出庫の後の再取得で反映される
+        if (!active || generation !== generationRef.current) return;
 
         if (supplyResult.status === "rejected") {
           throw supplyResult.reason;
@@ -251,7 +257,6 @@ function SupplyManagement() {
         fetching = false;
 
         if (active) {
-          fetchingRef.current = false;
           setRefreshing(false);
           setLoading(false);
         }
@@ -266,7 +271,6 @@ function SupplyManagement() {
 
     return () => {
       active = false;
-      fetchingRef.current = false;
       window.clearInterval(timer);
     };
   }, [selectedShelterId]);
@@ -291,13 +295,6 @@ function SupplyManagement() {
   // 入庫・配布処理
   const handleOperation = async () => {
     if (submittingRef.current || submitting || loading) {
-      return;
-    }
-
-    if (fetchingRef.current) {
-      setError(
-        "在庫情報を更新中です。少し待ってから再試行してください。"
-      );
       return;
     }
 
@@ -343,6 +340,7 @@ function SupplyManagement() {
     }
 
     submittingRef.current = true;
+    generationRef.current += 1;
     setSubmitting(true);
 
     const successMessage =
@@ -725,18 +723,15 @@ function SupplyManagement() {
             disabled={
               submitting ||
               loading ||
-              refreshing ||
               supplies.length === 0 ||
               !selectedShelterId
             }
           >
             {submitting
               ? "処理中..."
-              : refreshing
-                ? "在庫更新中..."
-                : operation === "IN"
-                  ? "入庫する"
-                  : "配布する"}
+              : operation === "IN"
+                ? "入庫する"
+                : "配布する"}
           </button>
         </div>
       </section>
