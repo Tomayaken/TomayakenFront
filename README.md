@@ -1,4 +1,46 @@
-# React + TypeScript + Vite
+# TomayakenFront
+
+避難所DX の運営者向け管理画面。
+
+## staging 環境
+
+`main` ブランチの最新が、Cloudflare Workers の staging 環境で動いている。
+
+- URL: <https://tomayaken-front-staging.fuyu28.workers.dev>
+- つなぐ API: バックエンドの staging（<https://tomayaken-backend-staging.fuyu28.workers.dev>、TomayakenBackend の `dev` ブランチの最新）
+- 管理者トークンは staging 用の値を使う。必要な人はメンテナーに聞く。
+
+`main` に push される（PR がマージされる）と、GitHub Actions（`.github/workflows/deploy-staging.yml`）がビルドしてデプロイする。Markdown だけの変更ではデプロイしない。
+
+## API の接続先
+
+接続先は `VITE_API_BASE_URL` で決まる。何もしなければ、`npm run dev` はバックエンドの staging につながる。
+
+| ファイル | コミット | 使われるとき |
+| --- | --- | --- |
+| `.env.development` | する | `npm run dev`。既定は staging のバックエンド |
+| `.env.staging` | する | `npm run build:staging`（staging へのデプロイ） |
+| `.env.development.local` | しない | 自分の環境だけ接続先を変えるとき |
+
+ローカルで起動したバックエンドにつなぐときは、`.env.example` を `.env.development.local` にコピーする。
+
+```sh
+cp .env.example .env.development.local   # 既定で http://localhost:3000 につなぐ
+```
+
+- `VITE_API_BASE_URL` を空にすると、API を使わずモックのデータで動く。
+- `.env` や `.env.local` に書いても、`.env.development` の値は上書きできない（Vite の優先順位による）。必ず `.env.development.local` に書く。
+- ファイルを変えたら、`npm run dev` を起動し直す。
+
+## CI
+
+PR ごとに、GitHub Actions（`.github/workflows/ci.yml`）で lint とビルド（型チェックを含む）を流す。
+
+---
+
+以下は Vite のテンプレートの説明。
+
+## React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 

@@ -1,0 +1,11 @@
+// staging 用の Cloudflare Workers の設定。ビルドした dist/ を静的ファイルとして配信する
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "tomayaken-front-staging",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    // 存在しないパスでも index.html を返す（SPA）
+    "not_found_handling": "single-page-application"
+  }
+}
