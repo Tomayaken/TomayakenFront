@@ -1,4 +1,3 @@
-
 type SidebarProps = {
   onNavigate: (
     page: "dashboard" | "shelters" | "evacuees" | "supplies"

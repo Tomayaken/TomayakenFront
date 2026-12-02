@@ -1,4 +1,3 @@
-
 import type { paths } from "../types/api";
 import { apiRequest } from "./apiClient";
 

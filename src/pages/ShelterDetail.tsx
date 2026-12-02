@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import type { Shelter } from "../data/mockDashboard";
 import { supplies as mockSupplies } from "../data/mockDashboard";
