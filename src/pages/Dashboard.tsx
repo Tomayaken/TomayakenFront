@@ -1,4 +1,4 @@
-
+﻿
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -27,8 +27,7 @@ function getOccupancyStatus(rate: number, isOverCapacity: boolean) {
 
 export default function Dashboard() {
   const [data, setData] = useState<DashboardResponse | null>(null);
-
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
@@ -39,11 +38,10 @@ export default function Dashboard() {
   const mountedRef = useRef(false);
 
   // データ取得処理
-  const handleRefresh = useCallback(async () => {
+  const fetchData = useCallback(async () => {
     if (fetchingRef.current) return;
 
     fetchingRef.current = true;
-    setLoading(true);
 
     try {
       const result = await fetchDashboardData();
@@ -66,26 +64,35 @@ export default function Dashboard() {
     }
   }, []);
 
+  // 手動更新・定期更新
+  const handleRefresh = useCallback(() => {
+    if (fetchingRef.current) return;
+
+    setLoading(true);
+    void fetchData();
+  }, [fetchData]);
+
   // 初回取得と10秒間隔の自動更新
   useEffect(() => {
     mountedRef.current = true;
 
-    void handleRefresh();
+    const initialTimer = window.setTimeout(() => {
+      void fetchData();
+    }, 0);
 
     const timer = DASHBOARD_API_ENABLED
-      ? window.setInterval(() => {
-          void handleRefresh();
-        }, REFRESH_INTERVAL)
+      ? window.setInterval(handleRefresh, REFRESH_INTERVAL)
       : undefined;
 
     return () => {
       mountedRef.current = false;
+      window.clearTimeout(initialTimer);
 
       if (timer !== undefined) {
         window.clearInterval(timer);
       }
     };
-  }, [handleRefresh]);
+  }, [fetchData, handleRefresh]);
 
   const overCapacityShelters =
     data?.shelters.filter((shelter) => shelter.isOverCapacity) ?? [];
@@ -108,7 +115,7 @@ export default function Dashboard() {
         <div className="dashboard-actions">
           <button
             type="button"
-            onClick={() => void handleRefresh()}
+            onClick={handleRefresh}
             disabled={loading}
             className="refresh-button"
           >
@@ -237,11 +244,13 @@ export default function Dashboard() {
                       >
                         <td>{shelter.name}</td>
                         <td>{shelter.currentCount}人</td>
+
                         <td>
                           {shelter.predictedCount === null
                             ? "未取得"
                             : `+${shelter.predictedCount}人`}
                         </td>
+
                         <td>{shelter.capacity}人</td>
 
                         <td>

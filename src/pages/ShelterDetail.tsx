@@ -13,32 +13,44 @@ type ShelterDetailProps = {
 };
 
 const API_ENABLED = Boolean(import.meta.env.VITE_API_BASE_URL);
+const REFRESH_INTERVAL = 10000;
 
-function ShelterDetail({ shelter, onBack }: ShelterDetailProps) {
+// 避難所が変わったときに状態を初期化する
+function ShelterDetail(props: ShelterDetailProps) {
+  return (
+    <ShelterDetailContent
+      key={props.shelter.id}
+      {...props}
+    />
+  );
+}
+
+function ShelterDetailContent({
+  shelter,
+  onBack,
+}: ShelterDetailProps) {
   const [detail, setDetail] = useState<Shelter>(shelter);
   const [apiSupplies, setApiSupplies] = useState<ApiSupply[]>([]);
   const [loading, setLoading] = useState(API_ENABLED);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    setDetail(shelter);
-    setApiSupplies([]);
-    setError(null);
-    setLoading(API_ENABLED);
+  const shelterId = shelter.id;
 
+  useEffect(() => {
     if (!API_ENABLED) return;
 
     let active = true;
     let requesting = false;
 
     const fetchDetail = async () => {
-      if (requesting) return;
+      if (!active || requesting) return;
+
       requesting = true;
 
       try {
         const [shelterData, supplyData] = await Promise.all([
-          getShelter(shelter.id),
-          getShelterSupplies(shelter.id),
+          getShelter(shelterId),
+          getShelterSupplies(shelterId),
         ]);
 
         if (!active) return;
@@ -64,7 +76,10 @@ function ShelterDetail({ shelter, onBack }: ShelterDetailProps) {
         );
       } finally {
         requesting = false;
-        if (active) setLoading(false);
+
+        if (active) {
+          setLoading(false);
+        }
       }
     };
 
@@ -72,33 +87,37 @@ function ShelterDetail({ shelter, onBack }: ShelterDetailProps) {
 
     const intervalId = window.setInterval(() => {
       void fetchDetail();
-    }, 10000);
+    }, REFRESH_INTERVAL);
 
     return () => {
       active = false;
       window.clearInterval(intervalId);
     };
-  }, [shelter]);
+  }, [shelterId]);
+
+  const displayedDetail = API_ENABLED ? detail : shelter;
 
   const occupancyRate =
-    detail.capacity > 0
-      ? Math.round((detail.currentCount / detail.capacity) * 100)
+    displayedDetail.capacity > 0
+      ? Math.round(
+          (displayedDetail.currentCount / displayedDetail.capacity) * 100
+        )
       : 0;
 
   const isOverCapacity =
-    detail.isOverCapacity ??
-    detail.currentCount > detail.capacity;
+    displayedDetail.isOverCapacity ??
+    displayedDetail.currentCount > displayedDetail.capacity;
 
   const status = isOverCapacity
     ? "定員超過"
     : occupancyRate >= 80
-    ? "混雑"
-    : occupancyRate >= 50
-    ? "通常"
-    : "空きあり";
+      ? "混雑"
+      : occupancyRate >= 50
+        ? "通常"
+        : "空きあり";
 
   const shelterSupplies = mockSupplies.filter(
-    (supply) => supply.shelterName === detail.name
+    (supply) => supply.shelterName === displayedDetail.name
   );
 
   return (
@@ -113,7 +132,7 @@ function ShelterDetail({ shelter, onBack }: ShelterDetailProps) {
 
       <div className="detail-heading">
         <div>
-          <h1>{detail.name}</h1>
+          <h1>{displayedDetail.name}</h1>
           <p>避難所の詳細情報を確認できます。</p>
         </div>
 
@@ -133,21 +152,21 @@ function ShelterDetail({ shelter, onBack }: ShelterDetailProps) {
       <div className="detail-stats">
         <div className="detail-stat-card">
           <p>現在の避難者数</p>
-          <strong>{detail.currentCount} 人</strong>
+          <strong>{displayedDetail.currentCount} 人</strong>
         </div>
 
         <div className="detail-stat-card">
           <p>到着見込み人数</p>
           <strong>
-            {detail.predictedCount === null
+            {displayedDetail.predictedCount === null
               ? "—"
-              : `${detail.predictedCount} 人`}
+              : `${displayedDetail.predictedCount} 人`}
           </strong>
         </div>
 
         <div className="detail-stat-card">
           <p>収容可能人数</p>
-          <strong>{detail.capacity} 人</strong>
+          <strong>{displayedDetail.capacity} 人</strong>
         </div>
 
         <div className="detail-stat-card">
@@ -168,14 +187,14 @@ function ShelterDetail({ shelter, onBack }: ShelterDetailProps) {
                 isOverCapacity || occupancyRate >= 80
                   ? "#ef4444"
                   : occupancyRate >= 50
-                  ? "#f59e0b"
-                  : "#22c55e",
+                    ? "#f59e0b"
+                    : "#22c55e",
             }}
           />
         </div>
 
         <p>
-          {detail.currentCount} / {detail.capacity} 人
+          {displayedDetail.currentCount} / {displayedDetail.capacity} 人
         </p>
       </section>
 
@@ -199,9 +218,11 @@ function ShelterDetail({ shelter, onBack }: ShelterDetailProps) {
                 ? apiSupplies.map((supply) => (
                     <tr key={supply.id}>
                       <td>{supply.name}</td>
+
                       <td>
                         {supply.quantity} {supply.unit}
                       </td>
+
                       <td>—</td>
                       <td>—</td>
                       <td>—</td>
@@ -216,13 +237,19 @@ function ShelterDetail({ shelter, onBack }: ShelterDetailProps) {
                     return (
                       <tr key={supply.id}>
                         <td>{supply.itemName}</td>
+
                         <td>
                           {supply.stock} {supply.unit}
                         </td>
+
                         <td>
                           {supply.required} {supply.unit}
                         </td>
-                        <td>{shortage} {supply.unit}</td>
+
+                        <td>
+                          {shortage} {supply.unit}
+                        </td>
+
                         <td>
                           {shortage > 0 ? "不足" : "充足"}
                         </td>
