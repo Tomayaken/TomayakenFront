@@ -21,6 +21,9 @@ export default defineConfig([
     rules: {
       // 既存の画面に違反があるため、直すまでは警告にとどめて CI を止めない
       'react-hooks/set-state-in-effect': 'warn',
+      // BOM と先頭の空行を防ぐ（エディタの保存設定で混入しやすい）
+      'unicode-bom': ['error', 'never'],
+      'no-multiple-empty-lines': ['error', { max: 2, maxBOF: 0 }],
     },
   },
 ])

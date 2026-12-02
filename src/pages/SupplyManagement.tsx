@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from "react";
 import { getShelters } from "../services/shelterApi";
 import {

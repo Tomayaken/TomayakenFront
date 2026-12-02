@@ -2,6 +2,18 @@
 
 避難所DX の運営者向け管理画面。
 
+## ローカルで動かす
+
+Node.js 24 を使う（CI と同じ版）。[mise](https://mise.jdx.dev) を使っているなら、`mise install` で入る。
+
+```sh
+mise install   # mise を使う場合だけ
+npm ci
+npm run dev
+```
+
+コマンドは `package.json` の `scripts` にまとめている。`mise.toml` には Node.js の版だけを書く。
+
 ## staging 環境
 
 `main` ブランチの最新が、Cloudflare Workers の staging 環境で動いている。

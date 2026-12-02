@@ -1,4 +1,3 @@
-
 import { dashboardData, shelters, supplies } from "../data/mockDashboard";
 import { getShelters } from "./shelterApi";
 import { getShelterSupplies } from "./supplyApi";
