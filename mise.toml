@@ -1,0 +1,4 @@
+# Node.js の版を CI（.github/workflows）とそろえる。
+# コマンドは package.json の scripts に置き、ここには書かない。
+[tools]
+node = "24"
