@@ -9,6 +9,8 @@
     "build:staging": "tsc -b && vite build --mode staging",
     "lint": "eslint .",
     "preview": "vite preview",
+    "openapi:sync": "node scripts/sync-openapi.mjs && npm run openapi:types",
+    "openapi:types": "npx -y openapi-typescript@7.13.0 openapi/openapi.json -o src/types/api.d.ts",
     "deploy:staging": "wrangler deploy"
   },
   "dependencies": {
