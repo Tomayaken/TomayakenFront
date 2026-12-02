@@ -109,8 +109,11 @@ export interface paths {
         };
         get?: never;
         /**
-         * 利用者登録・名前更新
-         * @description アプリが初回起動時に生成したUUIDで利用者を登録する。冪等で、既存なら名前を更新する。新規作成時はその利用者だけの世帯を同時に作る。X-User-Id は不要。端末を持たない家族（POST /me/household/members で追加した人）のIDは 403 FORBIDDEN。
+         * 利用者登録・名前と属性の更新
+         * @description アプリが初回起動時に生成したUUIDで利用者を登録する。冪等で、既存なら名前と属性を更新する。新規作成時はその利用者だけの世帯を同時に作る。X-User-Id は不要。
+         *     - 属性は任意。省略した項目は変えず、null を送るとその項目を消す。
+         *     - 端末を持たない家族（POST /me/household/members で追加した人）のIDは 403 FORBIDDEN。
+         *     - この認証不要のAPIでは careNeeds と careNeedsOther は null を返す。保存値は世帯APIで取得する。
          */
         put: operations["putUser"];
         post?: never;
@@ -127,7 +130,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 自分の世帯とメンバー */
+        /**
+         * 自分の世帯とメンバー
+         * @description メンバーは登録順。
+         */
         get: operations["getHousehold"];
         put?: never;
         post?: never;
@@ -148,13 +154,43 @@ export interface paths {
         put?: never;
         /**
          * 端末を持たない家族を世帯に追加
-         * @description IDはサーバーが生成する。
+         * @description IDはサーバーが生成する。アプリを入れたときに、スマホを持たない家族の分も属性と一緒に登録しておく想定。
+         *     - 属性は任意。
          */
         post: operations["addHouseholdMember"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/household/members/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 端末を持たない家族を世帯から外す
+         * @description 外せるのは、POST /me/household/members で追加した端末を持たない家族（hasDevice が false）だけ。
+         *     - 端末を持つメンバーや自分、別の世帯の利用者は 403 FORBIDDEN。
+         *     - 避難所に滞在中（チェックアウトしていない）なら 409 MEMBER_CHECKED_IN。先にチェックアウトする。
+         *     - 過去のチェックインの記録は残す。
+         */
+        delete: operations["removeHouseholdMember"];
+        options?: never;
+        head?: never;
+        /**
+         * 世帯メンバーの名前・属性を編集
+         * @description 自分を含む、同じ世帯のメンバーの名前と属性を編集する。端末を持つメンバーも編集できる。
+         *     - 省略した項目は変えず、null を送るとその項目を消す（name は消せない）。
+         *     - 別の世帯の利用者は 403 FORBIDDEN。
+         */
+        patch: operations["updateHouseholdMember"];
         trace?: never;
     };
     "/api/v1/me/checkins": {
@@ -192,6 +228,7 @@ export interface paths {
          *     - 同じ避難所に滞在中のユーザーは既存のチェックインを返す（冪等）。
          *     - 別の避難所に滞在中のユーザーが1人でもいれば、全体を取り消して ALREADY_CHECKED_IN を返す。details.conflicts に対象ユーザーと滞在先（CheckinConflict の配列）が入る。
          *     - チェックインはactiveな災害に自動で紐づく。
+         *     - attributes でチェックイン対象者の属性を同じトランザクション内で保存する。
          */
         post: operations["checkin"];
         delete?: never;
@@ -224,7 +261,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 避難者一覧 */
+        /**
+         * 避難者一覧
+         * @description user に保存済みの属性と年齢区分を含める。
+         */
         get: operations["listCheckins"];
         put?: never;
         /**
@@ -232,6 +272,28 @@ export interface paths {
          * @description スマホを持たない人を運営者が代理でチェックインする。ユーザー（と単独の世帯）を同時に作成する。
          */
         post: operations["proxyCheckin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/shelters/{shelterId}/checkins/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 滞在者の属性別の人数
+         * @description activeな災害で、いま避難所に滞在している（チェックアウトしていない）人を、年齢区分・性別・配慮項目ごとに数える。
+         *     - 年齢区分はリクエスト時点の日本時間の年月で計算する。
+         *     - activeな災害がなければ、エラーにせずすべて 0 を返す。
+         */
+        get: operations["getOccupantSummary"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -390,7 +452,7 @@ export interface components {
         ErrorResponse: {
             error: {
                 /** @enum {string} */
-                code: "INVALID_REQUEST" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "USER_NOT_FOUND" | "SHELTER_NOT_FOUND" | "CHECKIN_NOT_FOUND" | "SUPPLY_NOT_FOUND" | "DISASTER_NOT_FOUND" | "ALREADY_CHECKED_IN" | "NOT_CHECKED_IN" | "INSUFFICIENT_SUPPLY" | "NO_ACTIVE_DISASTER" | "DISASTER_ALREADY_ACTIVE" | "DISASTER_ALREADY_CLOSED" | "INTERNAL_ERROR" | "NOT_IMPLEMENTED";
+                code: "INVALID_REQUEST" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "USER_NOT_FOUND" | "SHELTER_NOT_FOUND" | "CHECKIN_NOT_FOUND" | "SUPPLY_NOT_FOUND" | "DISASTER_NOT_FOUND" | "ALREADY_CHECKED_IN" | "NOT_CHECKED_IN" | "MEMBER_CHECKED_IN" | "INSUFFICIENT_SUPPLY" | "NO_ACTIVE_DISASTER" | "DISASTER_ALREADY_ACTIVE" | "DISASTER_ALREADY_CLOSED" | "INTERNAL_ERROR" | "NOT_IMPLEMENTED";
                 /** @description 開発者向けの説明。画面表示の文言はクライアントが code から決める */
                 message: string;
                 /** @description エラーの補足情報。内容はエラーコードごとに異なる */
@@ -489,10 +551,83 @@ export interface components {
              * @example 01a19fe0-339a-77ad-8adf-2fd52c8110fa
              */
             householdId: string;
+            /**
+             * @description 性別。unanswered は本人が回答しないことを選んだ場合。まだ入力していない場合は null
+             * @example female
+             * @enum {string|null}
+             */
+            gender: "male" | "female" | "other" | "unanswered" | null;
+            /**
+             * @description 生まれた年月（YYYY-MM）。日は持たない。年齢区分は保存せず、この値から計算する（事前登録から災害までの間に区分が変わるため）
+             * @example 2024-05
+             */
+            birthYearMonth: string | null;
+            /**
+             * @description 必要な配慮の種類（複数選択）。空の配列は「配慮は不要」、null は未入力
+             * @example [
+             *       "mobility",
+             *       "food_allergy"
+             *     ]
+             */
+            careNeeds: ("mobility" | "nursing_care" | "pregnancy" | "food_allergy" | "medical" | "visual" | "hearing" | "other")[] | null;
+            /**
+             * @description careNeeds に other を選んだときの内容。other を選んでいなければ入力できない（INVALID_REQUEST）。
+             *     選択肢で答えられる内容を自由記述に書かせないため、自由記述はここだけにする。
+             *     健康に関する情報が入りうるので、本人の世帯と管理者 API にしか返さない。
+             * @example ペースメーカーを使用
+             */
+            careNeedsOther: string | null;
+            /**
+             * @description 年齢区分。birthYearMonth から、リクエスト時点の日本時間の年月で計算する（読み取り専用）。
+             *     - infant: 0〜2歳
+             *     - child: 3〜12歳
+             *     - adult: 13〜64歳
+             *     - elderly: 65歳以上
+             *
+             *     年齢は月単位で数える（生まれた月を迎えたら1つ上がる）。birthYearMonth が null なら null。
+             * @example infant
+             * @enum {string|null}
+             */
+            ageGroup: "infant" | "child" | "adult" | "elderly" | null;
         };
-        PutUserRequest: {
+        /** @description name は必須。属性は任意で、省略した項目は変えない */
+        PutUserRequest: components["schemas"]["MemberAttributesInput"] & {
             /** @example 山田太郎 */
             name: string;
+        };
+        /**
+         * @description 属性の入力。すべて任意。省略した項目は変えず、null を送るとその項目を消す。
+         *     - careNeeds と careNeedsOther を同じリクエストで送るとき、careNeeds に other がなければ careNeedsOther は送れない（INVALID_REQUEST）。
+         *     - careNeeds だけを送り、other が含まれていなければ、保存済みの careNeedsOther は消える。
+         *     - careNeedsOther に文字列だけを送るときは、保存済みの careNeeds に other が含まれている必要がある。
+         */
+        MemberAttributesInput: {
+            /**
+             * @description 性別。unanswered は本人が回答しないことを選んだ場合。まだ入力していない場合は null
+             * @example female
+             * @enum {string|null}
+             */
+            gender?: "male" | "female" | "other" | "unanswered" | null;
+            /**
+             * @description 生まれた年月（YYYY-MM）。日は持たない。年齢区分は保存せず、この値から計算する（事前登録から災害までの間に区分が変わるため）
+             * @example 2024-05
+             */
+            birthYearMonth?: string | null;
+            /**
+             * @description 必要な配慮の種類（複数選択）。空の配列は「配慮は不要」、null は未入力
+             * @example [
+             *       "mobility",
+             *       "food_allergy"
+             *     ]
+             */
+            careNeeds?: ("mobility" | "nursing_care" | "pregnancy" | "food_allergy" | "medical" | "visual" | "hearing" | "other")[] | null;
+            /**
+             * @description careNeeds に other を選んだときの内容。other を選んでいなければ入力できない（INVALID_REQUEST）。
+             *     選択肢で答えられる内容を自由記述に書かせないため、自由記述はここだけにする。
+             *     健康に関する情報が入りうるので、本人の世帯と管理者 API にしか返さない。
+             * @example ペースメーカーを使用
+             */
+            careNeedsOther?: string | null;
         };
         Household: {
             /**
@@ -500,7 +635,49 @@ export interface components {
              * @example 01a19fe0-339a-77ad-8adf-2fd52c8110fa
              */
             id: string;
-            members: components["schemas"]["UserRef"][];
+            members: components["schemas"]["HouseholdMember"][];
+        };
+        HouseholdMember: components["schemas"]["UserRef"] & {
+            /** @description アプリから自分で登録した利用者（端末を持つ本人）なら true。false の家族だけを世帯から外せる */
+            hasDevice: boolean;
+            /**
+             * @description 性別。unanswered は本人が回答しないことを選んだ場合。まだ入力していない場合は null
+             * @example female
+             * @enum {string|null}
+             */
+            gender: "male" | "female" | "other" | "unanswered" | null;
+            /**
+             * @description 生まれた年月（YYYY-MM）。日は持たない。年齢区分は保存せず、この値から計算する（事前登録から災害までの間に区分が変わるため）
+             * @example 2024-05
+             */
+            birthYearMonth: string | null;
+            /**
+             * @description 必要な配慮の種類（複数選択）。空の配列は「配慮は不要」、null は未入力
+             * @example [
+             *       "mobility",
+             *       "food_allergy"
+             *     ]
+             */
+            careNeeds: ("mobility" | "nursing_care" | "pregnancy" | "food_allergy" | "medical" | "visual" | "hearing" | "other")[] | null;
+            /**
+             * @description careNeeds に other を選んだときの内容。other を選んでいなければ入力できない（INVALID_REQUEST）。
+             *     選択肢で答えられる内容を自由記述に書かせないため、自由記述はここだけにする。
+             *     健康に関する情報が入りうるので、本人の世帯と管理者 API にしか返さない。
+             * @example ペースメーカーを使用
+             */
+            careNeedsOther: string | null;
+            /**
+             * @description 年齢区分。birthYearMonth から、リクエスト時点の日本時間の年月で計算する（読み取り専用）。
+             *     - infant: 0〜2歳
+             *     - child: 3〜12歳
+             *     - adult: 13〜64歳
+             *     - elderly: 65歳以上
+             *
+             *     年齢は月単位で数える（生まれた月を迎えたら1つ上がる）。birthYearMonth が null なら null。
+             * @example infant
+             * @enum {string|null}
+             */
+            ageGroup: "infant" | "child" | "adult" | "elderly" | null;
         };
         UserRef: {
             /**
@@ -511,9 +688,15 @@ export interface components {
             /** @example 山田太郎 */
             name: string;
         };
-        AddHouseholdMemberRequest: {
+        /** @description name は必須。属性は任意 */
+        AddHouseholdMemberRequest: components["schemas"]["MemberAttributesInput"] & {
             /** @example 山田太郎 */
             name: string;
+        };
+        /** @description すべて任意。省略した項目は変えず、null を送るとその項目を消す（name は消せない） */
+        UpdateHouseholdMemberRequest: components["schemas"]["MemberAttributesInput"] & {
+            /** @example 山田太郎 */
+            name?: string;
         };
         MyCheckinsResponse: {
             items: {
@@ -580,6 +763,19 @@ export interface components {
         CheckinRequest: {
             /** @description チェックインする利用者。自分と同じ世帯のメンバーのみ指定できる。省略時は自分（X-User-Id）のみ */
             userIds?: string[];
+            /**
+             * @description 事前に属性を登録していない人の属性を、チェックインと同時に登録する。任意。
+             *     - 指定できるのは、このリクエストでチェックインする利用者だけ。同じ userId を2回指定すると INVALID_REQUEST。
+             *     - PATCH /me/household/members/{userId} と同じく、利用者の属性として保存する。省略した項目は変えず、null を送るとその項目を消す。
+             *     - チェックイン全体と同じトランザクションで処理し、チェックインが失敗したら属性も保存しない。
+             */
+            attributes?: (components["schemas"]["MemberAttributesInput"] & {
+                /**
+                 * Format: uuid
+                 * @example 01a19fe0-339a-77ad-8adf-2fd52c8110fa
+                 */
+                userId: string;
+            })[];
         };
         AdminCheckinItems: {
             items: components["schemas"]["AdminCheckin"][];
@@ -601,6 +797,44 @@ export interface components {
              * @example 2026-11-03T13:30:00+09:00
              */
             checkedOutAt: string | null;
+        };
+        ShelterOccupantSummary: {
+            /**
+             * @description 滞在中の人数
+             * @example 132
+             */
+            total: number;
+            byAgeGroup: {
+                infant: number;
+                child: number;
+                adult: number;
+                elderly: number;
+                /** @description 生まれた年月が未入力 */
+                unknown: number;
+            };
+            byGender: {
+                male: number;
+                female: number;
+                other: number;
+                unanswered: number;
+                /** @description 性別が未入力 */
+                unknown: number;
+            };
+            /** @description 配慮の種類ごとの人数。1人が複数を選べるので、合計は total と一致しない */
+            byCareNeed: {
+                mobility: number;
+                nursing_care: number;
+                pregnancy: number;
+                food_allergy: number;
+                medical: number;
+                visual: number;
+                hearing: number;
+                other: number;
+            };
+            /** @description 配慮の種類を1つ以上選んだ人数 */
+            withCareNeeds: number;
+            /** @description 配慮の有無が未入力（careNeeds が null）の人数 */
+            careNeedsUnknown: number;
         };
         ProxyCheckinResponse: {
             user: components["schemas"]["User"];
@@ -1006,6 +1240,153 @@ export interface operations {
             };
         };
     };
+    removeHouseholdMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 外したあとの世帯 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"];
+                };
+            };
+            /** @description INVALID_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description MEMBER_CHECKED_IN */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateHouseholdMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateHouseholdMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description 編集後の世帯メンバー */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description INVALID_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description USER_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     getMyCheckins: {
         parameters: {
             query?: never;
@@ -1314,6 +1695,64 @@ export interface operations {
             };
             /** @description NO_ACTIVE_DISASTER */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getOccupantSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shelterId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 属性別の人数 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShelterOccupantSummary"];
+                };
+            };
+            /** @description INVALID_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description SHELTER_NOT_FOUND */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

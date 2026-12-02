@@ -48,6 +48,18 @@ cp .env.example .env.development.local   # 既定で http://localhost:3000 に�
 
 PR ごとに、GitHub Actions（`.github/workflows/ci.yml`）で lint とビルド（型チェックを含む）を流す。
 
+## API の型を最新にする
+
+`src/types/api.d.ts` は、バックエンドの OpenAPI（`openapi/openapi.json`）から生成している。バックエンドの API が変わったら、次で取り直す。
+
+```sh
+npm run openapi:sync
+```
+
+- 既定では、バックエンドの staging から仕様を取る。ローカルのバックエンドから取るときは `OPENAPI_URL=http://localhost:3000/api/v1/openapi.json npm run openapi:sync` とする。
+- `openapi/openapi.json` を手で直したときは、`npm run openapi:types` で型だけを作り直せる。
+- 生成した2つのファイルはコミットする。
+
 ---
 
 以下は Vite のテンプレートの説明。
