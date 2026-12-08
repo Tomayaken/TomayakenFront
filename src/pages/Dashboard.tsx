@@ -6,18 +6,20 @@ import {
   type DashboardResponse,
 } from "../services/dashboardApi";
 
+import ForecastPanel from "../components/ForecastPanel";
 import "./Dashboard.css";
 
 const REFRESH_INTERVAL = 10000;
 
-// 混雑率を計算
 function getOccupancyRate(current: number, capacity: number) {
   if (capacity <= 0) return 0;
   return (current / capacity) * 100;
 }
 
-// 混雑状態を判定
-function getOccupancyStatus(rate: number, isOverCapacity: boolean) {
+function getOccupancyStatus(
+  rate: number,
+  isOverCapacity: boolean
+) {
   if (isOverCapacity) return "定員超過";
   if (rate >= 80) return "混雑";
   if (rate >= 50) return "普通";
@@ -30,13 +32,9 @@ export default function Dashboard() {
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
-  // 重複通信を防止
   const fetchingRef = useRef(false);
-
-  // 画面表示中かどうかを管理
   const mountedRef = useRef(false);
 
-  // データ取得処理
   const fetchData = useCallback(async () => {
     if (fetchingRef.current) return;
 
@@ -63,7 +61,6 @@ export default function Dashboard() {
     }
   }, []);
 
-  // 手動更新
   const handleRefresh = useCallback(() => {
     if (fetchingRef.current) return;
 
@@ -71,7 +68,6 @@ export default function Dashboard() {
     void fetchData();
   }, [fetchData]);
 
-  // 初回取得と10秒間隔の自動更新
   useEffect(() => {
     mountedRef.current = true;
 
@@ -79,7 +75,6 @@ export default function Dashboard() {
       void fetchData();
     }, 0);
 
-    // 定期更新ではボタンの表示を変えないよう、loading を立てずに取得する
     const timer = DASHBOARD_API_ENABLED
       ? window.setInterval(() => {
           void fetchData();
@@ -99,9 +94,15 @@ export default function Dashboard() {
   const overCapacityShelters =
     data?.shelters.filter((shelter) => shelter.isOverCapacity) ?? [];
 
+  const currentDashboardData =
+    data?.dashboardData.filter(
+      (item) =>
+        item.label === "総避難所数" ||
+        item.label === "総避難者数"
+    ) ?? [];
+
   return (
-    <main className="dashboard">
-      {/* ヘッダー */}
+    <div className="dashboard">
       <header className="dashboard-header">
         <h1>避難所運営ダッシュボード</h1>
 
@@ -109,11 +110,10 @@ export default function Dashboard() {
 
         <span className="demo-label">
           {DASHBOARD_API_ENABLED
-            ? "※ APIデータを表示しています（予測・必要量は未取得）"
+            ? "※ 避難所・在庫情報はAPIデータ、予測情報は模擬データです"
             : "※ 現在はサンプルデータを表示しています"}
         </span>
 
-        {/* 更新操作 */}
         <div className="dashboard-actions">
           <button
             type="button"
@@ -131,7 +131,7 @@ export default function Dashboard() {
                   error ? "refresh-error" : ""
                 }`}
               />
-              自動更新（10秒間隔）
+              APIデータ自動更新（10秒間隔）
             </span>
           )}
 
@@ -143,7 +143,6 @@ export default function Dashboard() {
           )}
         </div>
 
-        {/* エラー表示 */}
         {error && (
           <p className="dashboard-error" role="alert">
             {error}
@@ -152,27 +151,29 @@ export default function Dashboard() {
         )}
       </header>
 
-      {/* 初回読み込み中 */}
       {!data && loading && (
         <p role="status">
           ダッシュボードのデータを読み込み中...
         </p>
       )}
 
-      {/* 初回取得失敗時 */}
       {!data && error && (
         <p>
-          データを表示できません。更新ボタンから再試行してください。
+          データを表示できません。
+          更新ボタンから再試行してください。
         </p>
       )}
 
       {data && (
         <>
-          {/* 定員超過警告 */}
           {overCapacityShelters.length > 0 && (
-            <section className="dashboard-capacity-alert" role="alert">
+            <section
+              className="dashboard-capacity-alert"
+              role="alert"
+            >
               <strong>
-                ⚠ {overCapacityShelters.length}か所の避難所で定員を超過しています
+                ⚠ {overCapacityShelters.length}
+                か所の避難所で定員を超過しています
               </strong>
 
               <ul>
@@ -187,10 +188,12 @@ export default function Dashboard() {
             </section>
           )}
 
-          {/* ① 集計カード */}
           <section className="dashboard-cards">
-            {data.dashboardData.map((item) => (
-              <div className="dashboard-card" key={item.label}>
+            {currentDashboardData.map((item) => (
+              <div
+                className="dashboard-card"
+                key={item.label}
+              >
                 <p className="card-label">{item.label}</p>
 
                 <div className="card-value">
@@ -205,10 +208,15 @@ export default function Dashboard() {
               </div>
             ))}
           </section>
+        </>
+      )}
 
-          {/* ② 避難所別の状況 */}
+      <ForecastPanel />
+
+      {data && (
+        <>
           <section className="dashboard-section">
-            <h2>避難所別の状況</h2>
+            <h2>避難所別の現在状況</h2>
 
             <div className="dashboard-table-wrapper">
               <table className="dashboard-table">
@@ -216,7 +224,6 @@ export default function Dashboard() {
                   <tr>
                     <th>避難所名</th>
                     <th>現在人数</th>
-                    <th>到着見込み人数</th>
                     <th>収容可能人数</th>
                     <th>混雑率</th>
                     <th>状態</th>
@@ -246,13 +253,6 @@ export default function Dashboard() {
                       >
                         <td>{shelter.name}</td>
                         <td>{shelter.currentCount}人</td>
-
-                        <td>
-                          {shelter.predictedCount === null
-                            ? "未取得"
-                            : `+${shelter.predictedCount}人`}
-                        </td>
-
                         <td>{shelter.capacity}人</td>
 
                         <td>
@@ -299,9 +299,8 @@ export default function Dashboard() {
             </div>
           </section>
 
-          {/* ③ 物資不足情報 */}
           <section className="dashboard-section">
-            <h2>物資不足情報</h2>
+            <h2>物資在庫情報</h2>
 
             <div className="dashboard-table-wrapper">
               <table className="dashboard-table">
@@ -310,67 +309,42 @@ export default function Dashboard() {
                     <th>避難所名</th>
                     <th>物資名</th>
                     <th>現在の在庫数</th>
-                    <th>必要量</th>
-                    <th>不足量</th>
-                    <th>状態</th>
+                    <th>在庫状態</th>
                   </tr>
                 </thead>
 
                 <tbody>
-                  {data.supplies.map((supply) => {
-                    const shortage =
-                      supply.required === null
-                        ? null
-                        : Math.max(0, supply.required - supply.stock);
+                  {data.supplies.map((supply) => (
+                    <tr key={supply.id}>
+                      <td>{supply.shelterName}</td>
+                      <td>{supply.itemName}</td>
 
-                    return (
-                      <tr key={supply.id}>
-                        <td>{supply.shelterName}</td>
-                        <td>{supply.itemName}</td>
+                      <td>
+                        {supply.stock}
+                        {supply.unit}
+                      </td>
 
-                        <td>
-                          {supply.stock}
-                          {supply.unit}
-                        </td>
-
-                        <td>
-                          {supply.required === null
-                            ? "未取得"
-                            : `${supply.required}${supply.unit}`}
-                        </td>
-
-                        <td className="shortage-value">
-                          {shortage === null
-                            ? "未算出"
-                            : `${shortage}${supply.unit}`}
-                        </td>
-
-                        <td>
-                          <span
-                            className={`status-badge ${
-                              shortage === null
-                                ? ""
-                                : shortage > 0
-                                  ? "status-high"
-                                  : "status-low"
-                            }`}
-                          >
-                            {shortage === null
-                              ? "未判定"
-                              : shortage > 0
-                                ? "不足"
-                                : "充足"}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                      <td>
+                        <span
+                          className={`status-badge ${
+                            supply.stock <= 0
+                              ? "status-high"
+                              : "status-low"
+                          }`}
+                        >
+                          {supply.stock <= 0
+                            ? "在庫なし"
+                            : "在庫あり"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
           </section>
         </>
       )}
-    </main>
+    </div>
   );
 }
