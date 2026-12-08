@@ -20,7 +20,7 @@ npm run dev
 
 - URL: <https://tomayaken-front-staging.fuyu28.workers.dev>
 - つなぐ API: バックエンドの staging（<https://tomayaken-backend-staging.fuyu28.workers.dev>、TomayakenBackend の `dev` ブランチの最新）
-- 管理者トークンは staging 用の値を使う。必要な人はメンテナーに聞く。
+- 運営者の Cognito のアカウントでログインする。アカウントが必要な人はメンテナーに聞く（[ログイン](#ログイン)）。
 
 `main` に push される（PR がマージされる）と、GitHub Actions（`.github/workflows/deploy-staging.yml`）がビルドしてデプロイする。Markdown だけの変更ではデプロイしない。
 
@@ -43,6 +43,17 @@ cp .env.example .env.development.local   # 既定で http://localhost:3000 に�
 - `VITE_API_BASE_URL` を空にすると、API を使わずモックのデータで動く。
 - `.env` や `.env.local` に書いても、`.env.development` の値は上書きできない（Vite の優先順位による）。必ず `.env.development.local` に書く。
 - ファイルを変えたら、`npm run dev` を起動し直す。
+
+## ログイン
+
+管理者API を使うので、画面を開くとログインを求める（API の接続先がない、モックのときは求めない）。
+
+- 運営者は、バックエンドの Cognito のユーザープール（TomayakenBackend の `TomayakenAuth` スタック）のアカウントでログインする。アカウントはメンテナーが作り、自分では登録できない。作り方は TomayakenBackend の `docs/infrastructure.md`「管理者の認証（Cognito）」にある。
+- ログインは `src/services/auth.ts` が Cognito の API を直接呼んで行う。受け取ったアクセストークンを管理者API に付け、期限（1 時間）が近づいたらリフレッシュトークン（7 日）で取り直す。管理者API が 401 を返したら、ログイン画面に戻る。
+- staging と本番は同じユーザープールを使う。別のものにつなぐときは、`VITE_COGNITO_CLIENT_ID`（と `VITE_COGNITO_REGION`）で上書きする。
+- ローカルのバックエンドにつなぐときは、次のどちらかにする。
+  - バックエンドの `.env` に Cognito の設定（`ADMIN_JWT_ISSUER`・`ADMIN_JWT_CLIENT_ID`・`ADMIN_JWKS_URL`）を書き、staging と同じくユーザー名とパスワードでログインする。
+  - TomayakenBackend の `npm run admin:token` で作ったトークンを、`npm run dev` のときだけ出る「開発用: トークンでログイン」に貼り付ける。このコマンドが表示する `.env` の 3 行は、**バックエンドの** `.env` に書く（フロントには書かない）。
 
 ## CI
 

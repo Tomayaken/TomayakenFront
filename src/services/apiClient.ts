@@ -1,6 +1,13 @@
+import {
+  clearSession,
+  getValidAccessToken,
+  storedAccessToken,
+} from "./auth";
+
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
-const TOKEN_KEY = "adminToken";
+/** API の接続先があるか（ないときはモックのデータで動く） */
+export const hasApi = API_BASE_URL !== "";
 
 export type ApiErrorCode =
   | "INVALID_REQUEST"
@@ -63,16 +70,15 @@ export class ApiError extends Error {
 }
 
 
-export function setAdminToken(token: string) {
-  localStorage.setItem(TOKEN_KEY, token);
-}
-
+/** ログインしていればアクセストークン（期限は見ない。送る前に apiRequest が取り直す） */
 export function getAdminToken() {
-  return localStorage.getItem(TOKEN_KEY);
+  return storedAccessToken();
 }
 
+/** ログイン状態を消し、ログイン画面に戻す */
 export function clearAdminToken() {
-  localStorage.removeItem(TOKEN_KEY);
+  clearSession();
+  window.dispatchEvent(new Event("admin-unauthorized"));
 }
 
 export async function apiRequest<T>(
@@ -93,9 +99,10 @@ export async function apiRequest<T>(
   }
 
   if (requiresAuth) {
-    const token = getAdminToken();
+    const token = await getValidAccessToken();
 
     if (!token) {
+      clearAdminToken();
       throw new ApiError(401, "UNAUTHORIZED");
     }
 
@@ -128,9 +135,8 @@ export async function apiRequest<T>(
       errorData.error?.code ??
       (response.status === 401 ? "UNAUTHORIZED" : "UNKNOWN_ERROR");
 
-    if (response.status === 401) {
+    if (response.status === 401 && requiresAuth) {
       clearAdminToken();
-      window.dispatchEvent(new Event("admin-unauthorized"));
     }
 
     throw new ApiError(
