@@ -10,6 +10,7 @@ import type {
 } from "../services/shelterApi";
 import { getShelterSupplies } from "../services/supplyApi";
 import type { Supply as ApiSupply } from "../services/supplyApi";
+import { ApiError } from "../services/apiClient";
 import "./ShelterDetail.css";
 
 type ShelterDetailProps = {
@@ -386,6 +387,14 @@ function ShelterDetailContent({
         setSummaryUpdatedAt(new Date());
       } catch (err) {
         if (!active) return;
+
+        if (
+          err instanceof ApiError &&
+          (err.status === 401 || err.status === 403)
+        ) {
+          setSummary(null);
+          setSummaryUpdatedAt(null);
+        }
 
         setSummaryError(
           getErrorMessage(
