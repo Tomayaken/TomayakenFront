@@ -1,0 +1,32 @@
+/* 画面の右下に、ログイン中の運営者とログアウトを出す。
+   どの画面のどの背景の上でも読めるように、自分で背景を持つ */
+.auth-user {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem 0.5rem 0.4rem 0.9rem;
+  font-size: 14px;
+  color: #e2e8f0;
+  background: #1e293b;
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25);
+}
+
+.auth-user button {
+  padding: 0.35rem 0.75rem;
+  font: inherit;
+  font-size: 13px;
+  color: #fff;
+  background: transparent;
+  border: 1px solid #64748b;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.auth-user button:hover {
+  background: #334155;
+}
