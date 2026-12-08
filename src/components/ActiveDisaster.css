@@ -1,0 +1,71 @@
+.active-disaster-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 24px;
+  border-bottom: 1px solid;
+  box-sizing: border-box;
+  text-align: left;
+}
+
+.active-disaster-warning {
+  background-color: #fff7ed;
+  border-color: #fed7aa;
+  color: #9a3412;
+}
+
+.active-disaster-normal {
+  background-color: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #166534;
+}
+
+.active-disaster-error {
+  background-color: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.active-disaster-information {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.active-disaster-information strong {
+  font-size: 15px;
+}
+
+.active-disaster-information span {
+  font-size: 12px;
+}
+
+.active-disaster-button {
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.active-disaster-button:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+}
+
+@media (max-width: 768px) {
+  .active-disaster-banner {
+    padding: 12px;
+  }
+
+  .active-disaster-information strong {
+    font-size: 13px;
+  }
+}

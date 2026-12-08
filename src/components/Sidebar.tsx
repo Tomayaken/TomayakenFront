@@ -1,45 +1,94 @@
+import "./Sidebar.css";
+
+export type Page =
+  | "dashboard"
+  | "shelters"
+  | "evacuees"
+  | "supplies"
+  | "disasters";
+
 type SidebarProps = {
-  onNavigate: (
-    page: "dashboard" | "shelters" | "evacuees" | "supplies"
-  ) => void;
+  currentPage: Page;
+  onNavigate: (page: Page) => void;
 };
 
-function Sidebar({ onNavigate }: SidebarProps) {
+const menuItems: {
+  page: Page;
+  icon: string;
+  label: string;
+}[] = [
+  {
+    page: "dashboard",
+    icon: "🏠",
+    label: "ダッシュボード",
+  },
+  {
+    page: "shelters",
+    icon: "🏢",
+    label: "避難所管理",
+  },
+  {
+    page: "evacuees",
+    icon: "👥",
+    label: "避難者管理",
+  },
+  {
+    page: "supplies",
+    icon: "📦",
+    label: "物資管理",
+  },
+  {
+    page: "disasters",
+    icon: "⚠️",
+    label: "災害管理",
+  },
+];
+
+function Sidebar({
+  currentPage,
+  onNavigate,
+}: SidebarProps) {
   return (
-    <div
-      style={{
-        width: "250px",
-        height: "100vh",
-        backgroundColor: "#1e293b",
-        color: "white",
-        padding: "20px",
-        boxSizing: "border-box",
-        position: "fixed",
-        top: 0,
-        left: 0,
-      }}
-    >
-      <h2>避難所管理</h2>
-      <hr />
+    <aside className="app-sidebar">
+      <div className="sidebar-brand">
+        <h2>避難所管理</h2>
+        <p>運営者向け管理画面</p>
+      </div>
 
-      <p onClick={() => onNavigate("dashboard")} style={{ cursor: "pointer" }}>
-        🏠 ダッシュボード
-      </p>
+      <nav
+        className="sidebar-navigation"
+        aria-label="メインメニュー"
+      >
+        {menuItems.map((item) => (
+          <button
+            key={item.page}
+            type="button"
+            className={`sidebar-menu-button ${
+              currentPage === item.page
+                ? "sidebar-menu-active"
+                : ""
+            }`}
+            aria-current={
+              currentPage === item.page ? "page" : undefined
+            }
+            onClick={() => onNavigate(item.page)}
+          >
+            <span
+              className="sidebar-menu-icon"
+              aria-hidden="true"
+            >
+              {item.icon}
+            </span>
 
-      <p onClick={() => onNavigate("shelters")} style={{ cursor: "pointer" }}>
-        🏢 避難所管理
-      </p>
+            <span>{item.label}</span>
+          </button>
+        ))}
+      </nav>
 
-      <p onClick={() => onNavigate("evacuees")} style={{ cursor: "pointer" }}>
-        👥 避難者管理
-      </p>
-
-      <p onClick={() => onNavigate("supplies")} style={{ cursor: "pointer" }}>
-        📦 物資管理
-      </p>
-
-      <p>⚙ 設定</p>
-    </div>
+      <div className="sidebar-footer">
+        避難所運営支援システム
+      </div>
+    </aside>
   );
 }
 

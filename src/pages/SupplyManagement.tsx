@@ -108,7 +108,9 @@ function SupplyManagement() {
   const [selectedSupplyId, setSelectedSupplyId] = useState("");
   const [quantity, setQuantity] = useState("");
   const [operation, setOperation] = useState<"IN" | "OUT">("IN");
-  const [operatorName, setOperatorName] = useState("");
+  const [operatorName, setOperatorName] = useState(
+    () => localStorage.getItem("operatorName") ?? ""
+  );
   const [note, setNote] = useState("");
 
   const [loading, setLoading] = useState(API_ENABLED);
@@ -691,9 +693,16 @@ function SupplyManagement() {
               type="text"
               value={operatorName}
               disabled={submitting || loading}
-              onChange={(event) =>
-                setOperatorName(event.target.value)
-              }
+              onChange={(event) => {
+                const value = event.target.value;
+                setOperatorName(value);
+
+                if (value.trim()) {
+                  localStorage.setItem("operatorName", value);
+                } else {
+                  localStorage.removeItem("operatorName");
+                }
+              }}
               placeholder="例：受付担当A"
             />
           </div>

@@ -1,22 +1,17 @@
 function Header() {
   return (
-    <header
-      style={{
-        backgroundColor: "#1e293b",
-        color: "white",
-        padding: "1rem",
-      }}
-    >
-      <h1
-        style={{
-          color: "white",
-          fontSize: "24px",
-          letterSpacing: "normal",
-          margin: 0,
-        }}
-      >
-        避難所運営ダッシュボード
-      </h1>
+    <header className="app-header">
+      <div>
+        <h1>避難所運営支援システム</h1>
+
+        <p className="app-header-description">
+          避難所・避難者・物資・災害情報の一元管理
+        </p>
+      </div>
+
+      <span className="app-header-role">
+        運営者向け
+      </span>
     </header>
   );
 }

@@ -1,0 +1,154 @@
+.app-sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 100;
+
+  display: flex;
+  flex-direction: column;
+
+  width: var(--sidebar-width, 250px);
+  height: 100vh;
+  padding: 24px 16px;
+
+  background-color: #1e293b;
+  color: #ffffff;
+  overflow-y: auto;
+}
+
+.sidebar-brand {
+  padding: 0 12px 22px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid #475569;
+}
+
+.sidebar-brand h2 {
+  margin: 0 0 6px;
+  color: #ffffff;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: normal;
+}
+
+.sidebar-brand p {
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.sidebar-navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sidebar-menu-button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  width: 100%;
+  padding: 12px 14px;
+
+  border: none;
+  border-radius: 8px;
+  background-color: transparent;
+
+  color: #e2e8f0;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.sidebar-menu-button:hover {
+  background-color: #334155;
+  color: #ffffff;
+}
+
+.sidebar-menu-button.sidebar-menu-active {
+  background-color: #2563eb;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.sidebar-menu-button.sidebar-menu-active:hover {
+  background-color: #1d4ed8;
+}
+
+.sidebar-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 22px;
+  flex-shrink: 0;
+  font-size: 17px;
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  padding: 20px 8px 0;
+  color: #94a3b8;
+  font-size: 11px;
+  text-align: center;
+}
+
+@media (max-width: 1024px) {
+  .app-sidebar {
+    padding: 20px 12px;
+  }
+
+  .sidebar-menu-button {
+    padding: 12px 10px;
+    gap: 8px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 768px) {
+  .app-sidebar {
+    position: static;
+    width: 100%;
+    height: auto;
+    padding: 12px;
+  }
+
+  .sidebar-brand {
+    padding: 0 4px 12px;
+    margin-bottom: 12px;
+  }
+
+  .sidebar-brand h2 {
+    font-size: 18px;
+  }
+
+  .sidebar-brand p {
+    display: none;
+  }
+
+  .sidebar-navigation {
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 6px;
+  }
+
+  .sidebar-menu-button {
+    width: auto;
+    flex-shrink: 0;
+    padding: 10px 12px;
+  }
+
+  .sidebar-footer {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-menu-button {
+    transition: none;
+  }
+}
