@@ -110,10 +110,13 @@ export interface paths {
         get?: never;
         /**
          * 利用者登録・名前と属性の更新
-         * @description アプリが初回起動時に生成したUUIDで利用者を登録する。冪等で、既存なら名前と属性を更新する。新規作成時はその利用者だけの世帯を同時に作る。X-User-Id は不要。
+         * @description アプリが初回起動時に生成したUUIDで利用者を登録する。新規作成時はその利用者だけの世帯を同時に作り、201 で端末トークン（deviceToken）を返す。
+         *     - 端末トークンを返すのは、この登録のときだけ。以後の利用者APIは `Authorization: Bearer <deviceToken>` で呼ぶ。
+         *     - 登録済みのIDなら、そのIDの端末トークンを付けたときだけ名前と属性を更新して 200 を返す。付けていない・違うときは 401 UNAUTHORIZED。
+         *     - 登録のレスポンスを受け取れなかったなど、端末トークンを持たずに 401 になったら、新しいUUIDで登録し直す。
          *     - 属性は任意。省略した項目は変えず、null を送るとその項目を消す。
          *     - 端末を持たない家族（POST /me/household/members で追加した人）のIDは 403 FORBIDDEN。
-         *     - この認証不要のAPIでは careNeeds と careNeedsOther は null を返す。保存値は世帯APIで取得する。
+         *     - このAPIでは careNeeds と careNeedsOther は null を返す。保存値は世帯APIで取得する。
          */
         put: operations["putUser"];
         post?: never;
@@ -590,6 +593,15 @@ export interface components {
              */
             ageGroup: "infant" | "child" | "adult" | "elderly" | null;
         };
+        RegisteredUser: components["schemas"]["User"] & {
+            /**
+             * @description 端末トークン。利用者APIを呼ぶときに `Authorization: Bearer <deviceToken>` で送る。
+             *     返すのは登録したときの1回だけで、サーバーには残らない（ハッシュだけを持つ）。
+             *     なくすと同じIDでは利用者APIを使えなくなるので、端末の安全な保存場所（Keychain / Keystore）に保存する。
+             * @example q3Jv8XlZ0n6m1c3o0wQe8yGxVJ8m0T1vW2s5p7r9k4A
+             */
+            deviceToken: string;
+        };
         /** @description name は必須。属性は任意で、省略した項目は変えない */
         PutUserRequest: components["schemas"]["MemberAttributesInput"] & {
             /** @example 山田太郎 */
@@ -761,7 +773,7 @@ export interface components {
             checkedOutAt: string | null;
         };
         CheckinRequest: {
-            /** @description チェックインする利用者。自分と同じ世帯のメンバーのみ指定できる。省略時は自分（X-User-Id）のみ */
+            /** @description チェックインする利用者。自分と同じ世帯のメンバーのみ指定できる。省略時は自分（端末トークンの持ち主）のみ */
             userIds?: string[];
             /**
              * @description 事前に属性を登録していない人の属性を、チェックインと同時に登録する。任意。
@@ -1113,7 +1125,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 登録・更新後の利用者 */
+            /** @description 更新後の利用者 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1122,8 +1134,26 @@ export interface operations {
                     "application/json": components["schemas"]["User"];
                 };
             };
+            /** @description 登録した利用者と端末トークン */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisteredUser"];
+                };
+            };
             /** @description INVALID_REQUEST */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
