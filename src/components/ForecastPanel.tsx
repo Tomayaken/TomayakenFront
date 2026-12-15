@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { LuPackage, LuSchool } from "react-icons/lu";
 import { calculateBlanketPlan } from "../services/blanketPlan";
 import "./ForecastPanel.css";
 
@@ -146,7 +147,9 @@ export default function ForecastPanel({
                 key={`${transfer.fromId}-${transfer.toId}`}
               >
                 <div className="forecast-transfer-node">
-                  <span className="forecast-node-icon">📦</span>
+                  <span className="forecast-node-icon" aria-hidden="true">
+                    <LuPackage />
+                  </span>
                   <span className="forecast-node-label">搬出元</span>
                   <strong>{transfer.fromName}</strong>
                 </div>
@@ -160,7 +163,9 @@ export default function ForecastPanel({
                 </div>
 
                 <div className="forecast-transfer-node">
-                  <span className="forecast-node-icon">🏫</span>
+                  <span className="forecast-node-icon" aria-hidden="true">
+                    <LuSchool />
+                  </span>
                   <span className="forecast-node-label">搬入先</span>
                   <strong>{transfer.toName}</strong>
                 </div>
