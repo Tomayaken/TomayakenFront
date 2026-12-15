@@ -14,6 +14,7 @@ import {
 } from "../services/evacueeApi";
 
 import { ApiError, hasApi } from "../services/apiClient";
+import { mockEvacueeData } from "../data/mockEvacuees";
 
 import "./Hinansya.css";
 
@@ -66,7 +67,17 @@ function getCareStatus(user: EvacueeUser): CareFilter {
   return "required";
 }
 
-function formatDate(value: string): string {
+// 同じ世帯でも別の避難所にいれば別のグループにする
+function getHouseholdKey(evacuee: Evacuee): string {
+  return `${evacuee.shelterId}:${evacuee.user.householdId}`;
+}
+
+// 空白（全角を含む）の有無と大文字・小文字を区別せずに比べる
+function normalizeName(value: string): string {
+  return value.replace(/\s/g, "").toLowerCase();
+}
+
+function formatDate(value: string | Date): string {
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
@@ -84,7 +95,10 @@ function formatDate(value: string): string {
 }
 
 function Hinansya() {
-  const [data, setData] = useState<EvacueeData | null>(null);
+  // API の接続先がないときは仮データで表示する（ほかの画面と同じ扱い）
+  const [data, setData] = useState<EvacueeData | null>(
+    hasApi ? null : mockEvacueeData
+  );
   const [search, setSearch] = useState("");
   const [selectedShelter, setSelectedShelter] = useState("all");
 
@@ -181,12 +195,29 @@ function Hinansya() {
 
   const shelters = data?.shelters ?? [];
 
+  // 避難所の絞り込みだけを反映した入所者（集計カードと世帯の情報に使う）
+  const shelterEvacuees = useMemo(
+    () =>
+      evacuees
+        .filter(
+          (evacuee) =>
+            selectedShelter === "all" ||
+            evacuee.shelterId === selectedShelter
+        )
+        .sort(
+          (a, b) =>
+            a.shelterName.localeCompare(b.shelterName, "ja") ||
+            a.checkedInAt.localeCompare(b.checkedInAt)
+        ),
+    [evacuees, selectedShelter]
+  );
+
   const summary = useMemo(() => {
     let required = 0;
     let none = 0;
     let unknown = 0;
 
-    for (const evacuee of evacuees) {
+    for (const evacuee of shelterEvacuees) {
       const status = getCareStatus(evacuee.user);
 
       if (status === "required") {
@@ -199,55 +230,58 @@ function Hinansya() {
     }
 
     return {
-      total: evacuees.length,
+      total: shelterEvacuees.length,
       required,
       none,
       unknown,
     };
-  }, [evacuees]);
+  }, [shelterEvacuees]);
 
   const filteredEvacuees = useMemo(() => {
-    const keyword = search.trim().toLowerCase();
+    const keyword = normalizeName(search);
 
-    return evacuees
-      .filter((evacuee) => {
-        const matchesSearch = evacuee.user.name
-          .toLowerCase()
-          .includes(keyword);
+    return shelterEvacuees.filter((evacuee) => {
+      const matchesSearch = normalizeName(
+        evacuee.user.name
+      ).includes(keyword);
 
-        const matchesShelter =
-          selectedShelter === "all" ||
-          evacuee.shelterId === selectedShelter;
+      const matchesCare =
+        selectedCare === "all" ||
+        getCareStatus(evacuee.user) === selectedCare;
 
-        const matchesCare =
-          selectedCare === "all" ||
-          getCareStatus(evacuee.user) === selectedCare;
+      return matchesSearch && matchesCare;
+    });
+  }, [shelterEvacuees, search, selectedCare]);
 
-        return (
-          matchesSearch &&
-          matchesShelter &&
-          matchesCare
-        );
-      })
-      .sort(
-        (a, b) =>
-          a.shelterName.localeCompare(b.shelterName, "ja") ||
-          a.checkedInAt.localeCompare(b.checkedInAt)
-      );
-  }, [
-    evacuees,
-    search,
-    selectedShelter,
-    selectedCare,
-  ]);
+  // 世帯の代表者（最初に入所した人）と人数。検索などで隠れた人も数える
+  const households = useMemo(() => {
+    const map = new Map<
+      string,
+      { representative: string; size: number }
+    >();
+
+    for (const evacuee of shelterEvacuees) {
+      const key = getHouseholdKey(evacuee);
+      const household = map.get(key);
+
+      if (household) {
+        household.size++;
+      } else {
+        map.set(key, {
+          representative: evacuee.user.name,
+          size: 1,
+        });
+      }
+    }
+
+    return map;
+  }, [shelterEvacuees]);
 
   const householdGroups = useMemo(() => {
     const groups = new Map<string, Evacuee[]>();
 
     for (const evacuee of filteredEvacuees) {
-      const key =
-        `${evacuee.shelterId}:${evacuee.user.householdId}`;
-
+      const key = getHouseholdKey(evacuee);
       const members = groups.get(key) ?? [];
 
       members.push(evacuee);
@@ -333,9 +367,11 @@ function Hinansya() {
         <div className="evacuees-update">
           <span>
             最終更新：
-            {lastUpdated
-              ? formatDate(lastUpdated.toISOString())
-              : "未取得"}
+            {!hasApi
+              ? "仮データを表示中"
+              : lastUpdated
+                ? formatDate(lastUpdated)
+                : "未取得"}
           </span>
 
           <button
@@ -349,12 +385,6 @@ function Hinansya() {
         </div>
       </header>
 
-      {!hasApi && (
-        <div className="evacuees-message is-error" role="alert">
-          APIの接続先が設定されていません。
-        </div>
-      )}
-
       {error && (
         <div className="evacuees-message is-error" role="alert">
           <strong>避難者情報の取得に失敗しました。</strong>
@@ -366,6 +396,13 @@ function Hinansya() {
               最新の情報ではない可能性があります。
             </p>
           )}
+        </div>
+      )}
+
+      {!error && data && data.failedShelterNames.length > 0 && (
+        <div className="evacuees-message is-warning" role="status">
+          次の避難所の入所者を取得できませんでした：
+          {data.failedShelterNames.join("、")}
         </div>
       )}
 
@@ -500,27 +537,36 @@ function Hinansya() {
           </thead>
 
           {groupByHousehold ? (
-            householdGroups.map(([key, members], index) => (
-              <tbody key={key}>
-                <tr className="evacuees-household-row">
-                  <th scope="rowgroup" colSpan={6}>
-                    <span>
-                      世帯 {index + 1}
-                    </span>
+            householdGroups.map(([key, members]) => {
+              const household = households.get(key);
+              const size = household?.size ?? members.length;
 
-                    <span className="evacuees-household-count">
-                      表示中 {members.length} 人
-                    </span>
+              return (
+                <tbody key={key}>
+                  <tr className="evacuees-household-row">
+                    <th scope="rowgroup" colSpan={6}>
+                      <span>
+                        {household?.representative ??
+                          members[0].user.name}
+                        さんの世帯
+                      </span>
 
-                    <span className="evacuees-household-shelter">
-                      {members[0].shelterName}
-                    </span>
-                  </th>
-                </tr>
+                      <span className="evacuees-household-count">
+                        {members.length === size
+                          ? `${size} 人`
+                          : `表示中 ${members.length} 人 / ${size} 人`}
+                      </span>
 
-                {members.map(renderEvacueeRow)}
-              </tbody>
-            ))
+                      <span className="evacuees-household-shelter">
+                        {members[0].shelterName}
+                      </span>
+                    </th>
+                  </tr>
+
+                  {members.map(renderEvacueeRow)}
+                </tbody>
+              );
+            })
           ) : (
             <tbody>
               {filteredEvacuees.map(renderEvacueeRow)}
@@ -544,7 +590,7 @@ function Hinansya() {
           data &&
           filteredEvacuees.length === 0 && (
             <p className="evacuees-empty">
-              {evacuees.length === 0
+              {shelterEvacuees.length === 0
                 ? "現在入所中の避難者はいません。"
                 : "条件に該当する避難者がいません。"}
             </p>
@@ -553,7 +599,7 @@ function Hinansya() {
 
       <p className="evacuees-footer-note">
         ※ 避難者情報は10秒間隔で自動更新されます。
-        集計カードは全避難所の入所者を対象としています。
+        集計カードは選択中の避難所の入所者を対象としています。
       </p>
     </section>
   );

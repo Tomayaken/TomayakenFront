@@ -1,5 +1,5 @@
 import type { components, paths } from "../types/api";
-import { apiRequest } from "./apiClient";
+import { ApiError, apiRequest } from "./apiClient";
 import { getShelters } from "./shelterApi";
 
 export type EvacueeUser = components["schemas"]["User"];
@@ -22,6 +22,8 @@ export type EvacueeShelter = {
 export type EvacueeData = {
   evacuees: Evacuee[];
   shelters: EvacueeShelter[];
+  /** 入所者一覧を取得できなかった避難所の名前 */
+  failedShelterNames: string[];
 };
 
 // 指定した避難所の入所者一覧を取得
@@ -41,26 +43,54 @@ export async function getShelterCheckins(
 export async function getEvacueeData(): Promise<EvacueeData> {
   const shelters = await getShelters();
 
-  const results: Evacuee[][] = [];
+  // 避難所ごとに並列で取得し、一部が失敗しても残りは表示する
+  const results = await Promise.allSettled(
+    shelters.map((shelter) => getShelterCheckins(shelter.id))
+  );
 
-  // 同時リクエスト数を抑えるため順番に取得
-  for (const shelter of shelters) {
-    const checkins = await getShelterCheckins(shelter.id);
+  const evacuees: Evacuee[] = [];
+  const failedShelterNames: string[] = [];
+  const errors: unknown[] = [];
 
-    results.push(
-      checkins.map((checkin) => ({
+  results.forEach((result, index) => {
+    const shelter = shelters[index];
+
+    if (result.status === "rejected") {
+      failedShelterNames.push(shelter.name);
+      errors.push(result.reason);
+      return;
+    }
+
+    for (const checkin of result.value) {
+      evacuees.push({
         ...checkin,
         shelterId: shelter.id,
         shelterName: shelter.name,
-      }))
-    );
+      });
+    }
+  });
+
+  // 認証エラーと、すべての避難所で失敗したときは全体の失敗として扱う
+  const authError = errors.find(
+    (error) =>
+      error instanceof ApiError &&
+      (error.status === 401 || error.status === 403)
+  );
+
+  if (authError) {
+    throw authError;
+  }
+
+  if (shelters.length > 0 && errors.length === shelters.length) {
+    throw errors[0];
   }
 
   return {
-    evacuees: results.flat(),
+    evacuees,
     shelters: shelters.map((shelter) => ({
       id: shelter.id,
       name: shelter.name,
     })),
+    failedShelterNames,
   };
 }

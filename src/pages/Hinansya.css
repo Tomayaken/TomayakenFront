@@ -80,6 +80,12 @@
   color: #b91c1c;
 }
 
+.evacuees-message.is-warning {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #b45309;
+}
+
 .evacuees-message p {
   margin: 4px 0 0;
 }
