@@ -75,6 +75,7 @@ export default function Dashboard() {
       void fetchData();
     }, 0);
 
+    // 定期更新ではボタンの表示を変えないよう、loading を立てずに取得する
     const timer = DASHBOARD_API_ENABLED
       ? window.setInterval(() => {
           void fetchData();
@@ -110,7 +111,7 @@ export default function Dashboard() {
 
         <span className="demo-label">
           {DASHBOARD_API_ENABLED
-            ? "※ 避難所・在庫情報はAPIデータ、予測情報は模擬データです"
+            ? "※ APIデータを表示しています"
             : "※ 現在はサンプルデータを表示しています"}
         </span>
 
@@ -131,7 +132,7 @@ export default function Dashboard() {
                   error ? "refresh-error" : ""
                 }`}
               />
-              APIデータ自動更新（10秒間隔）
+              自動更新（10秒間隔）
             </span>
           )}
 
@@ -158,10 +159,7 @@ export default function Dashboard() {
       )}
 
       {!data && error && (
-        <p>
-          データを表示できません。
-          更新ボタンから再試行してください。
-        </p>
+        <p>データを表示できません。更新ボタンから再試行してください。</p>
       )}
 
       {data && (
@@ -208,13 +206,12 @@ export default function Dashboard() {
               </div>
             ))}
           </section>
-        </>
-      )}
 
-      <ForecastPanel />
+          <ForecastPanel
+            shelters={data.shelters}
+            supplies={data.supplies}
+          />
 
-      {data && (
-        <>
           <section className="dashboard-section">
             <h2>避難所別の現在状況</h2>
 

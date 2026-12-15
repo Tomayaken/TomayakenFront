@@ -1,143 +1,57 @@
 import { useState } from "react";
-import { getMockForecast } from "../services/forecastApi";
+import { calculateBlanketPlan } from "../services/blanketPlan";
 import "./ForecastPanel.css";
 
-export default function ForecastPanel() {
-  const [reserveUnknown, setReserveUnknown] = useState(true);
+const BLANKET_ITEM_NAME = "毛布";
 
-  const forecast = getMockForecast(reserveUnknown);
+type ForecastPanelProps = {
+  shelters: { id: string; name: string }[];
+  supplies: { shelterId: string; itemName: string; stock: number }[];
+};
+
+// 入力途中の空欄や不正な値は0人として扱う
+function parseCount(value: string | undefined) {
+  const count = Math.floor(Number(value));
+  return Number.isFinite(count) && count > 0 ? count : 0;
+}
+
+export default function ForecastPanel({
+  shelters,
+  supplies,
+}: ForecastPanelProps) {
+  // 避難所IDごとの入力値。定期更新で在庫が変わっても入力は残す
+  const [arrivalInputs, setArrivalInputs] = useState<Record<string, string>>(
+    {}
+  );
+
+  const plan = calculateBlanketPlan(
+    shelters.map((shelter) => ({
+      id: shelter.id,
+      name: shelter.name,
+      expectedArrivals: parseCount(arrivalInputs[shelter.id]),
+      blanketStock: supplies
+        .filter(
+          (supply) =>
+            supply.shelterId === shelter.id &&
+            supply.itemName === BLANKET_ITEM_NAME
+        )
+        .reduce((total, supply) => total + supply.stock, 0),
+    }))
+  );
+
+  const hasInput = plan.totalExpected > 0;
 
   return (
     <section className="forecast-panel">
       <header className="forecast-header">
-        <div>
-          <h2>到着予測・物資融通支援</h2>
-          <p>
-            避難者の到着見込みに基づいて、
-            必要な物資と避難所間の融通案を確認します。
-          </p>
-        </div>
-
-        <span className="forecast-demo-badge">
-          模擬データ
-        </span>
+        <h2>到着見込みと毛布の融通案</h2>
+        <p>避難所ごとに、これから到着する見込みの人数を入力してください。現在の在庫から、毛布の不足と避難所間の融通案を計算します。</p>
       </header>
 
-      <div className="forecast-demo-notice">
-        <strong>デモモード</strong>
-        <p>
-          このセクションの人数・在庫・融通案は
-          模擬データによる計算結果です。
-          実際の避難所の状況や在庫とは連動していません。
-        </p>
-      </div>
-
       <div className="forecast-section">
-        <div className="forecast-section-heading">
-          <h3>避難者の到着予測</h3>
-          <span className="forecast-period">
-            今後{forecast.horizonMinutes}分
-          </span>
-        </div>
-
-        <div className="forecast-stat-grid">
-          <div className="forecast-stat-card">
-            <span className="forecast-stat-label">
-              移動申告人数
-            </span>
-            <div className="forecast-stat-value forecast-blue">
-              {forecast.totalDeclared}
-              <small>人</small>
-            </div>
-          </div>
-
-          <div className="forecast-stat-card">
-            <span className="forecast-stat-label">
-              1時間以内の到着見込み
-            </span>
-            <div className="forecast-stat-value forecast-green">
-              {forecast.totalExpected}
-              <small>人</small>
-            </div>
-          </div>
-
-          <div className="forecast-stat-card">
-            <span className="forecast-stat-label">
-              到着時刻未定
-            </span>
-            <div className="forecast-stat-value forecast-orange">
-              {forecast.totalUnknown}
-              <small>人</small>
-            </div>
-          </div>
-        </div>
-
-        <div className="forecast-table-wrapper">
-          <table className="forecast-table">
-            <thead>
-              <tr>
-                <th>避難所名</th>
-                <th>移動申告人数</th>
-                <th>1時間以内</th>
-                <th>到着時刻未定</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {forecast.shelters.map((shelter) => (
-                <tr key={shelter.id}>
-                  <td>{shelter.name}</td>
-                  <td>{shelter.declaredCount}人</td>
-                  <td className="forecast-green">
-                    {shelter.expectedWithinHour}人
-                  </td>
-                  <td
-                    className={
-                      shelter.unknownArrivalCount > 0
-                        ? "forecast-orange"
-                        : ""
-                    }
-                  >
-                    {shelter.unknownArrivalCount}人
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <p className="forecast-note">
-          ※ 行き先を申告した避難者のみを予測対象とします。
-          未申告者を含む総到着人数の予測ではありません。
-        </p>
-      </div>
-
-      <div className="forecast-section">
-        <div className="forecast-section-heading">
-          <h3>毛布の必要量・不足予測</h3>
-          <span className="forecast-period">
-            1人につき1枚
-          </span>
-        </div>
-
         <div className="forecast-condition">
           <strong>計算条件</strong>
-
-          <p>
-            現在の滞在者には毛布を配布済みと仮定し、
-            新しく到着する避難者の分を計算します。
-          </p>
-
-          <label className="forecast-checkbox">
-            <input
-              type="checkbox"
-              checked={reserveUnknown}
-              onChange={(event) =>
-                setReserveUnknown(event.target.checked)
-              }
-            />
-            到着時刻未定の避難者の分も確保する
-          </label>
+          <p>今いる避難者には毛布を配布済みとみなし、これから到着する人に1人1枚ずつ必要として計算します。在庫は物資管理の「毛布」の数を使います。</p>
         </div>
 
         <div className="forecast-table-wrapper">
@@ -145,35 +59,41 @@ export default function ForecastPanel() {
             <thead>
               <tr>
                 <th>避難所名</th>
-                <th>未配布の毛布</th>
-                <th>必要数</th>
+                <th>到着見込み人数</th>
+                <th>毛布の在庫</th>
                 <th>不足数</th>
-                <th>融通可能数</th>
+                <th>融通できる数</th>
               </tr>
             </thead>
 
             <tbody>
-              {forecast.shelters.map((shelter) => (
+              {plan.shelters.map((shelter) => (
                 <tr key={shelter.id}>
                   <td>{shelter.name}</td>
+                  <td>
+                    <input
+                      type="number"
+                      className="forecast-input"
+                      min={0}
+                      step={1}
+                      inputMode="numeric"
+                      placeholder="0"
+                      aria-label={`${shelter.name}の到着見込み人数`}
+                      value={arrivalInputs[shelter.id] ?? ""}
+                      onChange={(event) =>
+                        setArrivalInputs((current) => ({
+                          ...current,
+                          [shelter.id]: event.target.value,
+                        }))
+                      }
+                    />
+                    人
+                  </td>
                   <td>{shelter.blanketStock}枚</td>
-                  <td>{shelter.requiredBlankets}枚</td>
-                  <td
-                    className={
-                      shelter.shortage > 0
-                        ? "forecast-red"
-                        : ""
-                    }
-                  >
+                  <td className={shelter.shortage > 0 ? "forecast-red" : ""}>
                     {shelter.shortage}枚
                   </td>
-                  <td
-                    className={
-                      shelter.surplus > 0
-                        ? "forecast-green"
-                        : ""
-                    }
-                  >
+                  <td className={shelter.surplus > 0 ? "forecast-green" : ""}>
                     {shelter.surplus}枚
                   </td>
                 </tr>
@@ -185,142 +105,96 @@ export default function ForecastPanel() {
 
       <div className="forecast-section">
         <div className="forecast-section-heading">
-          <h3>推奨する物資融通案</h3>
-          <span className="forecast-period">
-            毛布
-          </span>
+          <h3>融通案</h3>
         </div>
 
         <div className="forecast-stat-grid">
           <div className="forecast-stat-card">
-            <span className="forecast-stat-label">
-              融通前の不足数
-            </span>
+            <span className="forecast-stat-label">融通前の不足数</span>
             <div className="forecast-stat-value forecast-red">
-              {forecast.totalShortage}
+              {plan.totalShortage}
               <small>枚</small>
             </div>
           </div>
 
           <div className="forecast-stat-card">
-            <span className="forecast-stat-label">
-              融通提案数
-            </span>
+            <span className="forecast-stat-label">融通する数</span>
             <div className="forecast-stat-value forecast-blue">
-              {forecast.totalTransferred}
+              {plan.totalTransferred}
               <small>枚</small>
             </div>
           </div>
 
           <div className="forecast-stat-card">
-            <span className="forecast-stat-label">
-              融通後の不足数
-            </span>
+            <span className="forecast-stat-label">融通後の不足数</span>
             <div
               className={`forecast-stat-value ${
-                forecast.remainingShortage > 0
-                  ? "forecast-red"
-                  : "forecast-green"
+                plan.remainingShortage > 0 ? "forecast-red" : "forecast-green"
               }`}
             >
-              {forecast.remainingShortage}
+              {plan.remainingShortage}
               <small>枚</small>
             </div>
           </div>
         </div>
 
-        {forecast.transfers.length > 0 ? (
+        {plan.transfers.length > 0 && (
           <div className="forecast-transfer-list">
-            {forecast.transfers.map((transfer) => (
+            {plan.transfers.map((transfer) => (
               <div
                 className="forecast-transfer-card"
                 key={`${transfer.fromId}-${transfer.toId}`}
               >
                 <div className="forecast-transfer-node">
-                  <span className="forecast-node-icon">
-                    📦
-                  </span>
-                  <span className="forecast-node-label">
-                    搬出元
-                  </span>
+                  <span className="forecast-node-icon">📦</span>
+                  <span className="forecast-node-label">搬出元</span>
                   <strong>{transfer.fromName}</strong>
                 </div>
 
                 <div className="forecast-transfer-direction">
-                  <strong>
-                    毛布 {transfer.quantity}枚
-                  </strong>
-                  <span
-                    className="forecast-arrow"
-                    aria-hidden="true"
-                  >
+                  <strong>毛布 {transfer.quantity}枚</strong>
+                  <span className="forecast-arrow" aria-hidden="true">
                     →
                   </span>
                   <span>融通を提案</span>
                 </div>
 
                 <div className="forecast-transfer-node">
-                  <span className="forecast-node-icon">
-                    🏫
-                  </span>
-                  <span className="forecast-node-label">
-                    搬入先
-                  </span>
+                  <span className="forecast-node-icon">🏫</span>
+                  <span className="forecast-node-label">搬入先</span>
                   <strong>{transfer.toName}</strong>
                 </div>
               </div>
             ))}
           </div>
-        ) : (
-          <p className="forecast-empty">
-            現在、実行可能な融通案はありません。
-          </p>
         )}
 
-        <div
-          className={`forecast-result ${
-            forecast.remainingShortage > 0
-              ? "forecast-result-warning"
-              : "forecast-result-success"
-          }`}
-          role="status"
-        >
-          {forecast.remainingShortage > 0 ? (
-            <>
-              <strong>
-                ⚠ 融通後も毛布が
-                {forecast.remainingShortage}枚不足します。
-              </strong>
+        {!hasInput ? (
+          <p className="forecast-empty">到着見込み人数を入力すると、融通案を表示します。</p>
+        ) : plan.remainingShortage > 0 ? (
+          <div className="forecast-result forecast-result-warning" role="status">
+            <strong>⚠ 融通しても毛布が{plan.remainingShortage}枚不足します。</strong>
+            {plan.shelters
+              .filter((shelter) => shelter.remainingShortage > 0)
+              .map((shelter) => (
+                <p key={shelter.id}>
+                  {shelter.name}：あと{shelter.remainingShortage}枚必要
+                </p>
+              ))}
+            <p>追加の調達を検討してください。</p>
+          </div>
+        ) : (
+          <div className="forecast-result forecast-result-success" role="status">
+            <strong>✓ 現在の在庫で毛布が足ります。</strong>
+            <p>
+              {plan.transfers.length > 0
+                ? "上の融通案を実施すれば、不足は0枚になります。"
+                : "融通しなくても、どの避難所でも不足しません。"}
+            </p>
+          </div>
+        )}
 
-              {forecast.shelters
-                .filter(
-                  (shelter) => shelter.remainingShortage > 0
-                )
-                .map((shelter) => (
-                  <p key={shelter.id}>
-                    {shelter.name}：
-                    あと{shelter.remainingShortage}枚必要
-                  </p>
-                ))}
-
-              <p>追加調達を検討してください。</p>
-            </>
-          ) : (
-            <>
-              <strong>✓ 毛布の不足を解消できます。</strong>
-              <p>
-                現在の計算条件では、
-                提案実施後の不足数は0枚です。
-              </p>
-            </>
-          )}
-        </div>
-
-        <p className="forecast-note">
-          ※ 融通案は数量に基づく提案です。
-          運搬時間や道路状況は考慮していません。
-          実際の在庫変更や配送指示は行いません。
-        </p>
+        <p className="forecast-note">※ 融通案は数量だけで作っています。運搬時間や道路状況は考えていません。この画面から在庫の変更や配送の指示はしません。</p>
       </div>
     </section>
   );
