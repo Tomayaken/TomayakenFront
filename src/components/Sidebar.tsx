@@ -37,8 +37,6 @@ function Sidebar({ onNavigate }: SidebarProps) {
       <p onClick={() => onNavigate("supplies")} style={{ cursor: "pointer" }}>
         📦 物資管理
       </p>
-
-      <p>⚙ 設定</p>
     </div>
   );
 }
