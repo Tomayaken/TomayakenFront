@@ -9,6 +9,7 @@ export type Shelter = {
 
 export type Supply = {
   id: number;
+  shelterId: string;
   shelterName: string;
   itemName: string;
   stock: number;
@@ -45,6 +46,7 @@ export const shelters: Shelter[] = [
 export const supplies: Supply[] = [
   {
     id: 1,
+    shelterId: "1",
     shelterName: "避難所A",
     itemName: "食料",
     stock: 120,
@@ -53,6 +55,7 @@ export const supplies: Supply[] = [
   },
   {
     id: 2,
+    shelterId: "2",
     shelterName: "避難所B",
     itemName: "飲料水",
     stock: 100,
@@ -61,6 +64,7 @@ export const supplies: Supply[] = [
   },
   {
     id: 3,
+    shelterId: "3",
     shelterName: "避難所C",
     itemName: "毛布",
     stock: 40,

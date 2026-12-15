@@ -22,6 +22,7 @@ export type DashboardResponse = {
   }[];
   supplies: {
     id: string;
+    shelterId: string;
     shelterName: string;
     itemName: string;
     stock: number;
@@ -60,6 +61,7 @@ export async function fetchDashboardData(): Promise<DashboardResponse> {
 
       return items.map((item) => ({
         id: `${shelter.id}-${item.id}`,
+        shelterId: shelter.id,
         shelterName: shelter.name,
         itemName: item.name,
         stock: item.quantity,
