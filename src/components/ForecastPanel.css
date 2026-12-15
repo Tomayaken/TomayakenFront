@@ -217,6 +217,8 @@
 }
 
 .forecast-node-icon {
+  display: inline-flex;
+  color: #2563eb;
   font-size: 28px;
 }
 

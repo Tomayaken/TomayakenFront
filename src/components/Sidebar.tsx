@@ -1,3 +1,11 @@
+import type { IconType } from "react-icons";
+import {
+  LuBuilding2,
+  LuHouse,
+  LuPackage,
+  LuTriangleAlert,
+  LuUsers,
+} from "react-icons/lu";
 import "./Sidebar.css";
 
 export type Page =
@@ -14,32 +22,32 @@ type SidebarProps = {
 
 const menuItems: {
   page: Page;
-  icon: string;
+  icon: IconType;
   label: string;
 }[] = [
   {
     page: "dashboard",
-    icon: "🏠",
+    icon: LuHouse,
     label: "ダッシュボード",
   },
   {
     page: "shelters",
-    icon: "🏢",
+    icon: LuBuilding2,
     label: "避難所管理",
   },
   {
     page: "evacuees",
-    icon: "👥",
+    icon: LuUsers,
     label: "避難者管理",
   },
   {
     page: "supplies",
-    icon: "📦",
+    icon: LuPackage,
     label: "物資管理",
   },
   {
     page: "disasters",
-    icon: "⚠️",
+    icon: LuTriangleAlert,
     label: "災害管理",
   },
 ];
@@ -77,7 +85,7 @@ function Sidebar({
               className="sidebar-menu-icon"
               aria-hidden="true"
             >
-              {item.icon}
+              <item.icon />
             </span>
 
             <span>{item.label}</span>
