@@ -216,6 +216,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 到着予測に使う位置情報を送信
+         * @description 通信が途切れたときの再送に対応できるよう、複数の点（1〜100件）をまとめて受け取る。
+         *     - activeな災害がない、または本人が滞在中なら、点を保存せず `{ tracking: false, acceptedCount: 0 }` を返す。アプリはこれを受け取ったら定期送信を止める。
+         *     - accuracy が 100 を超えるか負、isMocked: true、recordedAt がサーバーの時刻より5分を超えて未来または60分より前の点は捨て、保存した件数を acceptedCount に返す。
+         *     - speed・heading の負の値（iOS で取れなかったときの -1）は null として扱う。
+         *     - declaredShelterId は保存する点に紐づけ、最新の有効な点に値があれば向きによる推定より優先する。
+         *     - 受信時に、その利用者の60分より古い位置履歴を削除する。
+         */
+        post: operations["postLocations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shelters/{shelterId}/checkins": {
         parameters: {
             query?: never;
@@ -271,8 +296,13 @@ export interface paths {
         get: operations["listCheckins"];
         put?: never;
         /**
-         * 代理チェックイン（優先度低）
-         * @description スマホを持たない人を運営者が代理でチェックインする。ユーザー（と単独の世帯）を同時に作成する。
+         * 代理チェックイン
+         * @description アプリを使っていない人を、避難所の受付で運営者が代わりにチェックインする。
+         *     - 一緒に来たグループ（単身または家族など）を1回で登録する。グループで1つの新しい世帯を作り、メンバーごとに端末を持たない利用者とチェックインを作る。
+         *     - 名前は任意。省略したメンバーは「名前未入力」という名前で登録する。属性もすべて任意。
+         *     - チェックインは active な災害に紐づき、受付で登録したもの（registered_by = admin）として記録する。到着予測のカバー率の計算に使う。
+         *     - いつも新しい利用者を作るので、別の避難所に滞在中（ALREADY_CHECKED_IN）にはならない。
+         *     - 全員分を1トランザクションで処理し、失敗したら誰も登録しない。
          */
         post: operations["proxyCheckin"];
         delete?: never;
@@ -409,9 +439,55 @@ export interface paths {
         put?: never;
         /**
          * 災害を終了
-         * @description 滞在中のチェックインをすべてチェックアウトする。
+         * @description 滞在中のチェックインをすべてチェックアウトし、到着予測に使う位置の履歴をすべて削除する。
          */
         post: operations["closeDisaster"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/forecast/arrivals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 避難所ごとの到着予測
+         * @description 避難所ごとの30分 / 60分 / 180分以内の到着予測人数（累積）と、適用したカバー率を返す。個人の位置は返さない。
+         *     - observed はアプリで把握している人数、estimated はカバー率で割り戻した推定人数。
+         *     - activeな災害がない場合は、disasterId: null で全避難所の予測人数を 0（カバー率は初期値）として返す。
+         *     - リクエストのたびに計算する。管理画面は30秒おきのポーリングを想定する。
+         */
+        get: operations["getArrivalForecast"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/forecast/supplies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 物資の過不足と移送の提案
+         * @description 現在人数と180分以内の補正後予測到着人数をもとに、避難所ごとの物資の過不足と、余剰避難所から不足避難所への移送の提案を返す。
+         *     - 対象属性がある物資は、属性が未入力の人やアプリで把握できない人の分を、滞在者・受付の代理登録者の割合で見積もる。
+         *     - activeな災害がない場合は、disasterId: null・forecastArrivals: 0（currentOccupancy: 0）として現在在庫を返す。
+         *     - 実際の移送は既存の入庫・配布 API で行う。
+         */
+        get: operations["getSupplyForecast"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -737,6 +813,59 @@ export interface components {
             /** @example 第一小学校 */
             name: string;
         };
+        PostLocationsResponse: {
+            /**
+             * @description false なら activeな災害がないか本人が滞在中。アプリは定期送信を止める
+             * @example true
+             */
+            tracking: boolean;
+            /**
+             * @description 実際に保存した点の数
+             * @example 1
+             */
+            acceptedCount: number;
+        };
+        PostLocationsRequest: {
+            points: components["schemas"]["LocationPointInput"][];
+            /**
+             * Format: uuid
+             * @description 利用者がアプリで行き先として選んだ避難所のID。null または省略時は申告なし
+             * @example 01a19fe0-339a-77ad-8adf-2fd52c8110fa
+             */
+            declaredShelterId?: string | null;
+        };
+        LocationPointInput: {
+            /** @example 35.6815 */
+            latitude: number;
+            /** @example 139.7665 */
+            longitude: number;
+            /**
+             * @description 水平精度（m）。100 を超える点と、無効値（iOS の -1 など負の値）の点は保存しない（リクエスト全体はエラーにしない）
+             * @example 12.5
+             */
+            accuracy: number;
+            /**
+             * @description OS が算出した速さ（m/s）。負の値（iOS の -1 など、取れなかったときの無効値）は null として扱う
+             * @example 1.1
+             */
+            speed?: number | null;
+            /**
+             * @description OS が算出した進行方向（真北から時計回りの度、0以上360未満）。負の値（無効値）は null として扱う
+             * @example 42
+             */
+            heading?: number | null;
+            /**
+             * @description 偽装された位置か（Android）。true の点は保存しない
+             * @example false
+             */
+            isMocked?: boolean;
+            /**
+             * Format: date-time
+             * @description 端末で測位した日時。サーバーの時刻より5分を超えて未来の点と、60分より前の点は保存しない
+             * @example 2026-11-03T13:30:00+09:00
+             */
+            recordedAt: string;
+        };
         CheckinItems: {
             items: components["schemas"]["Checkin"][];
         };
@@ -849,12 +978,51 @@ export interface components {
             careNeedsUnknown: number;
         };
         ProxyCheckinResponse: {
-            user: components["schemas"]["User"];
-            checkin: components["schemas"]["Checkin"];
+            /**
+             * Format: uuid
+             * @description グループのために作った世帯の ID
+             * @example 01a19fe0-339a-77ad-8adf-2fd52c8110fa
+             */
+            householdId: string;
+            /** @description リクエストの members と同じ順 */
+            items: {
+                user: components["schemas"]["User"];
+                checkin: components["schemas"]["Checkin"];
+            }[];
         };
+        /**
+         * @example {
+         *       "members": [
+         *         {
+         *           "name": "鈴木一郎",
+         *           "gender": "male",
+         *           "birthYearMonth": "1948-02",
+         *           "careNeeds": [
+         *             "mobility"
+         *           ]
+         *         },
+         *         {
+         *           "gender": "female",
+         *           "birthYearMonth": "1950-08"
+         *         }
+         *       ]
+         *     }
+         */
         ProxyCheckinRequest: {
-            /** @example 山田太郎 */
-            name: string;
+            /** @description 一緒に来たグループ（家族など）のメンバー。1〜20人。単身なら1人だけを入れる。グループで1つの世帯を作る */
+            members: components["schemas"]["ProxyCheckinMember"][];
+        };
+        /**
+         * @description 代理チェックインで登録する1人分。すべて任意で、{} でもよい（人数だけを記録する）。
+         *     - 属性の項目と検証のルールは MemberAttributesInput と同じ。新しく作る利用者なので、省略した項目と null は未入力として保存する。
+         *     - careNeedsOther を送るときは、careNeeds に other を含める（INVALID_REQUEST）。
+         */
+        ProxyCheckinMember: components["schemas"]["MemberAttributesInput"] & {
+            /**
+             * @description 名前（任意、100字まで）。省略・null・空文字（空白だけを含む）のときは「名前未入力」として登録する
+             * @example 鈴木一郎
+             */
+            name?: string | null;
         };
         SupplyOperationRequest: {
             /** @example 20 */
@@ -899,6 +1067,123 @@ export interface components {
         CreateDisasterRequest: {
             /** @example 2026年11月 ○○地震 */
             name: string;
+        };
+        ArrivalForecastResponse: {
+            /**
+             * Format: uuid
+             * @description activeな災害。なければ null（全避難所の予測人数は 0）
+             * @example 01a19fe0-339a-77ad-8adf-2fd52c8110fa
+             */
+            disasterId: string | null;
+            /**
+             * Format: date-time
+             * @example 2026-11-03T13:30:00+09:00
+             */
+            calculatedAt: string;
+            items: components["schemas"]["ArrivalForecastItem"][];
+        };
+        ArrivalForecastItem: {
+            shelter: components["schemas"]["ShelterSummary"];
+            coverage: components["schemas"]["ForecastCoverage"];
+            within30Min: components["schemas"]["ForecastWindow"];
+            within60Min: components["schemas"]["ForecastWindow"];
+            within180Min: components["schemas"]["ForecastWindow"];
+            /** @description 180分以内の observed の判定方法別の内訳 */
+            byMethod: {
+                nearby: number;
+                declared: number;
+                heading: number;
+                osHeading: number;
+                paused: number;
+            };
+        };
+        ForecastCoverage: {
+            /** @example 0.5 */
+            rate: number;
+            /**
+             * @description shelter: その避難所の実測 / overall: 災害全体の実測 / default: 初期値
+             * @enum {string}
+             */
+            source: "shelter" | "overall" | "default";
+            /**
+             * @description カバー率の分母のチェックイン人数（default のときはその避難所の累計チェックイン人数）
+             * @example 24
+             */
+            sampleSize: number;
+        };
+        ForecastWindow: {
+            /**
+             * @description アプリの位置情報から把握できている未チェックインの世帯人数（補正前）
+             * @example 6
+             */
+            observed: number;
+            /**
+             * @description カバー率で割り戻した推定人数（observed が 0 なら 0、それ以外は ceil(observed / coverage.rate)）
+             * @example 12
+             */
+            estimated: number;
+        };
+        SupplyForecastResponse: {
+            /**
+             * Format: uuid
+             * @example 01a19fe0-339a-77ad-8adf-2fd52c8110fa
+             */
+            disasterId: string | null;
+            /**
+             * Format: date-time
+             * @example 2026-11-03T13:30:00+09:00
+             */
+            calculatedAt: string;
+            /** @example 1 */
+            days: number;
+            shelters: {
+                shelter: components["schemas"]["ShelterSummary"];
+                /**
+                 * @description 180分以内の補正後予測到着人数（within180Min.estimated）
+                 * @example 30
+                 */
+                forecastArrivals: number;
+                supplies: components["schemas"]["SupplyForecastItem"][];
+            }[];
+            /** @description 不足量が大きい避難所から順に、直線距離が近い余剰避難所から引き当てた移送の提案 */
+            transfers: components["schemas"]["SupplyTransfer"][];
+        };
+        SupplyForecastItem: {
+            supply: components["schemas"]["SupplyRef"] & {
+                /** @enum {string} */
+                consumptionType: "daily" | "per_person";
+                /** @example 3 */
+                quantityPerPerson: number;
+            };
+            /**
+             * @description 対象人数。全員対象の物資は currentOccupancy + forecastArrivals、対象属性がある物資は属性補完後の人数の切り上げ
+             * @example 162
+             */
+            targetCount: number;
+            /** @example 400 */
+            currentStock: number;
+            /**
+             * @description daily: ceil(targetCount × quantityPerPerson × days)、per_person: ceil(targetCount × quantityPerPerson)
+             * @example 486
+             */
+            required: number;
+            /**
+             * @description currentStock - required（正なら余剰、負なら不足）
+             * @example -86
+             */
+            balance: number;
+        };
+        SupplyTransfer: {
+            supply: components["schemas"]["SupplyRef"];
+            fromShelter: components["schemas"]["ShelterRef"];
+            toShelter: components["schemas"]["ShelterRef"];
+            /** @example 86 */
+            quantity: number;
+            /**
+             * @description 避難所間の直線距離（m、四捨五入）
+             * @example 5820
+             */
+            distanceMeters: number;
         };
     };
     responses: never;
@@ -1455,6 +1740,66 @@ export interface operations {
             };
         };
     };
+    postLocations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostLocationsRequest"];
+            };
+        };
+        responses: {
+            /** @description 受け付けた結果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostLocationsResponse"];
+                };
+            };
+            /** @description INVALID_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description SHELTER_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     checkin: {
         parameters: {
             query?: never;
@@ -1687,7 +2032,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 作成したユーザーとチェックイン */
+            /** @description 作成した世帯と、メンバーごとの利用者とチェックイン */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -2211,6 +2556,94 @@ export interface operations {
             };
             /** @description DISASTER_ALREADY_CLOSED */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getArrivalForecast: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 避難所ごとの到着予測 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArrivalForecastResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getSupplyForecast: {
+        parameters: {
+            query?: {
+                /** @description 想定日数（1〜14の整数、省略時は1） */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 物資の過不足と移送の提案 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplyForecastResponse"];
+                };
+            };
+            /** @description INVALID_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
